@@ -310,7 +310,7 @@
       const v = !page ? home() : page === 'week' && week(n) ? weekPage(n) : page === 'cards' && arg ? cardsPage(arg) : page === 'reference' ? reference() : page === 'guide' ? guide() : page === 'search' ? search(arg) : notFound();
       current = key;
       main.innerHTML = v.html;
-      document.title = page ? `${v.title} | Dutch in six months` : 'Dutch in six months';
+      document.title = page ? `${v.title} | Marquez Family - Dutch Learning Journey` : 'Marquez Family - Dutch Learning Journey';
       $$('[data-nav]').forEach(a => a.dataset.nav === v.nav ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
       window.scrollTo(0, 0);
       if (!first) main.focus({ preventScroll: true });

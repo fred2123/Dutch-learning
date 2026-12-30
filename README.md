@@ -1,4 +1,4 @@
-# Dutch in six months
+# Marquez Family - Dutch Learning Journey
 
 A website for learning Dutch from zero: 26 weekly topics, one hour every evening, 30 December 2026 to 29 June 2027.
 
