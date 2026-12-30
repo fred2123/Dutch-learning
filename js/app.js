@@ -1,10 +1,11 @@
 (function () {
-  const C = window.COURSE, P = window.PLAN;
+  const C = window.COURSE, P = window.PLAN, SPORT = window.SPORT;
   const main = document.getElementById('main');
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const week = n => C.weeks[n - 1];
+  const sport = id => SPORT.find(x => x.id === id);
 
   /* ---------- progress, kept in this browser ---------- */
   const KEY = 'dutch-progress';
@@ -64,6 +65,20 @@
   const stepList = steps => `<ol class="steps">${steps.map(([m, h]) => `<li><b>${m} min</b><span>${h}</span></li>`).join('')}</ol>`;
   const table = (rows, head, cls = '') => `<div class="scroll"><table class="${cls}">${head ? `<thead><tr>${head.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead>` : ''}<tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 
+  const examples = rows => `<ul class="examples">${rows.map(([a, b]) => `<li>${say(a)}<b lang="nl">${esc(a)}</b><span>${esc(b)}</span></li>`).join('')}</ul>`;
+  const wordsSection = (sets, cardsId) => `<section id="words"><div class="bar"><h2>Words</h2>${hideToggles()}${slowToggle()}<a class="btn" href="#/cards/${cardsId}">Practise with cards</a></div>
+    <div class="sets${sets.length === 4 ? ' two' : ''}">${sets.map(([name, words], s) => `<div><h3>${esc(name)} <button class="link" data-play="set${s}">Play all</button></h3><ul data-list="set${s}">${words.map(([a, b]) =>
+      `<li data-line="${esc(a)}">${say(a)}<b class="nl" lang="nl">${esc(a)}</b><span class="en">${esc(b)}</span></li>`).join('')}</ul></div>`).join('')}</div></section>`;
+  const dialogueSection = (id, title, lines) => `<section id="${id}"><div class="bar"><h2>${title}</h2>${hideToggles()}${slowToggle()}<button class="btn" data-play="${id}">Play all</button></div>
+    <ul class="dlg" data-list="${id}">${lines.map(([who, a, b]) => `<li data-line="${esc(a)}">${say(a)}<span class="who">${esc(who)}</span><span class="tx"><b class="nl" lang="nl">${esc(a)}</b><span class="en">${esc(b)}</span></span></li>`).join('')}</ul></section>`;
+  const readingSection = (title, r) => `<section id="reading"><div class="bar"><h2>${title}</h2>${slowToggle()}<button class="btn" data-play="read">Listen</button></div>
+    <p class="text" lang="nl" data-list="read" data-line="${esc(r.text)}">${esc(r.text)}</p>
+    <p class="gloss">${r.words.map(([a, b]) => `<span><b lang="nl">${esc(a)}</b> ${esc(b)}</span>`).join('')}</p>
+    <h3>Questions</h3><ol class="qs">${r.questions.map(([q, a]) => `<li>${nl(q)}<details class="ans"><summary>Show answer</summary><p lang="nl">${esc(a)}</p></details></li>`).join('')}</ol></section>`;
+  const exercisesSection = groups => `<section id="exercises"><h2>Exercises</h2><p class="sub">Type your answer and press Enter to check it. Other answers can be right too, especially in translations: je/u and ze/zij are usually interchangeable.</p>
+    ${groups.map(([name, x], i) => `<h3>${esc(name)}</h3><ol class="ex">${x.map(([q, a], j) => `<li><form data-answer="${esc(a)}"><label for="x${i}${j}">${esc(q)}</label>
+      <div class="row"><input id="x${i}${j}" lang="nl" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="btn quiet">Check</button></div><p class="fb" role="status"></p></form></li>`).join('')}</ol>`).join('')}</section>`;
+
   /* ---------- pages ---------- */
   function home() {
     const t = P.today();
@@ -85,6 +100,8 @@
         <section class="toc">
           <h1>Contents</h1>
           <p class="sub">26 weeks, one topic each. Each tile is one evening. <span id="total">${total} of 182</span> done.</p>
+          <h2>For your sports clubs</h2>
+          <ul>${SPORT.map(x => `<li><a href="#/sport/${x.id}"><span class="n"></span><span class="t"><b>${esc(x.title)}</b><small>${esc(x.short)}</small></span><span class="r"><small>Extra, any time</small></span></a></li>`).join('')}</ul>
           ${P.PARTS.map(p => `<h2>${p.name}: ${p.theme}</h2><ul>${C.weeks.slice(p.from - 1, p.to).map(w => `
             <li class="${!t.before && !t.after && t.week === w.n ? 'current' : ''}"><a href="#/week/${w.n}"><span class="n">${w.n}</span>
               <span class="t"><b>${esc(w.title)}</b><small>${esc(w.grammar[0].title)}; ${esc(w.grammar[1].title)}</small></span>
@@ -118,29 +135,44 @@
             <details ${i === open ? 'open' : ''}><summary><b>${d.weekday} ${d.text}</b><span>${e.focus}</span></summary>${stepList(e.steps)}</details></div>`;
         }).join('')}</div></section>
 
-        <section id="words"><div class="bar"><h2>Words</h2>${hideToggles()}${slowToggle()}<a class="btn" href="#/cards/${n}">Practise with cards</a></div>
-          <div class="sets">${[0, 1, 2].map(s => `<div><h3>Set ${s + 1} <button class="link" data-play="set${s}">Play all</button></h3><ul data-list="set${s}">${w.words.slice(s * 10, s * 10 + 10).map(([a, b]) =>
-            `<li data-line="${esc(a)}">${say(a)}<b class="nl" lang="nl">${esc(a)}</b><span class="en">${esc(b)}</span></li>`).join('')}</ul></div>`).join('')}</div></section>
+        ${wordsSection([0, 1, 2].map(i => [`Set ${i + 1}`, w.words.slice(i * 10, i * 10 + 10)]), n)}
 
         ${w.grammar.map((g, i) => `<section id="grammar-${i + 1}"><h2><small>Grammar ${i + 1}</small> ${esc(g.title)}</h2><p class="prose">${g.text}</p>
-          <ul class="examples">${g.examples.map(([a, b]) => `<li>${say(a)}<b lang="nl">${esc(a)}</b><span>${esc(b)}</span></li>`).join('')}</ul></section>`).join('')}
+          ${examples(g.examples)}</section>`).join('')}
 
-        <section id="dialogue"><div class="bar"><h2>Dialogue</h2>${hideToggles()}${slowToggle()}<button class="btn" data-play="dlg">Play all</button></div>
-          <ul class="dlg" data-list="dlg">${w.dialogue.map(([who, a, b]) => `<li data-line="${esc(a)}">${say(a)}<span class="who">${esc(who)}</span><span class="tx"><b class="nl" lang="nl">${esc(a)}</b><span class="en">${esc(b)}</span></span></li>`).join('')}</ul></section>
+        ${dialogueSection('dialogue', 'Dialogue', w.dialogue)}
 
-        <section id="reading"><div class="bar"><h2>Reading</h2>${slowToggle()}<button class="btn" data-play="read">Listen</button></div>
-          <p class="text" lang="nl" data-list="read" data-line="${esc(w.reading.text)}">${esc(w.reading.text)}</p>
-          <p class="gloss">${w.reading.words.map(([a, b]) => `<span><b lang="nl">${esc(a)}</b> ${esc(b)}</span>`).join('')}</p>
-          <h3>Questions</h3><ol class="qs">${w.reading.questions.map(([q, a]) => `<li>${nl(q)}<details class="ans"><summary>Show answer</summary><p lang="nl">${esc(a)}</p></details></li>`).join('')}</ol></section>
+        ${readingSection('Reading', w.reading)}
 
-        <section id="exercises"><h2>Exercises</h2><p class="sub">Type your answer and press Enter to check it. Other answers can be right too, especially in translations: je/u and ze/zij are usually interchangeable.</p>
-          ${w.exercises.map((x, i) => `<h3>${esc(ex[i])}</h3><ol class="ex">${x.map(([q, a], j) => `<li><form data-answer="${esc(a)}"><label for="x${i}${j}">${esc(q)}</label>
-            <div class="row"><input id="x${i}${j}" lang="nl" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="btn quiet">Check</button></div><p class="fb" role="status"></p></form></li>`).join('')}</ol>`).join('')}</section>
+        ${exercisesSection(w.exercises.map((x, i) => [ex[i], x]))}
 
         <section id="speak-write"><h2>Speak and write</h2><dl class="tasks"><dt>Speak</dt><dd>${esc(w.speak)}</dd><dt>Write</dt><dd>${esc(w.write)}</dd><dt>Real life</dt><dd>${esc(w.realLife)}</dd><dt>Good to know</dt><dd>${esc(w.goodToKnow)}</dd></dl></section>
 
         ${cp >= 0 ? checkpoint(cp) : ''}
         <nav class="prevnext" aria-label="Weeks">${n > 1 ? `<a href="#/week/${n - 1}"><small>Week ${n - 1}</small>${esc(week(n - 1).title)}</a>` : '<span></span>'}${n < 26 ? `<a href="#/week/${n + 1}"><small>Week ${n + 1}</small>${esc(week(n + 1).title)}</a>` : ''}</nav>
+      </article>`,
+    };
+  }
+  function sportPage(x) {
+    const tabs = [['start', 'First steps'], ['how', 'How it works'], ['words', 'Words'], ['phrases', 'Phrases'], ['dialogue-1', 'Dialogues'], ['reading', 'Reading'], ['message', 'Message'], ['exercises', 'Exercises']];
+    const lines = l => l.map(t => `<p>${esc(t).replace(/\n/g, '<br>')}</p>`).join('');
+    return {
+      title: x.title, nav: 'home', html: `
+      <article class="week">
+        <header><p class="when">For your sports clubs</p><h1>${esc(x.title)}</h1><p class="goal">${esc(x.goal)}</p></header>
+        <nav class="tabs" aria-label="On this page">${tabs.map(([id, name]) => `<a href="#/sport/${x.id}/${id}">${name}</a>`).join('')}</nav>
+        <section id="start"><h2>First steps</h2><p class="prose sub">This is extra, next to your evening lessons. Take ten minutes at a weekend and tick a step when it’s done.</p>
+          <div class="plan todo">${x.steps.map(([t, hint], i) => `<label class="ev"><input type="checkbox" data-check="${x.id}-${i}" ${state.checks[`${x.id}-${i}`] ? 'checked' : ''}><span>${esc(t)}${hint ? `<small>${esc(hint)}</small>` : ''}</span></label>`).join('')}</div></section>
+        <section id="how"><h2>How it works in the Netherlands</h2><dl class="tasks">${x.facts.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${b}</dd>`).join('')}</dl></section>
+        ${wordsSection(x.words, x.id)}
+        <section id="phrases"><h2>Phrases</h2>${x.phrases.map(([name, rows]) => `<h3>${esc(name)}</h3>${examples(rows)}`).join('')}</section>
+        ${x.dialogues.map(([name, d], i) => dialogueSection(`dialogue-${i + 1}`, `<small>Dialogue ${i + 1}</small> ${esc(name)}`, d)).join('')}
+        ${readingSection(`<small>Reading</small> ${esc(x.reading.title)}`, x.reading)}
+        <section id="message"><h2>${esc(x.message.title)}</h2><p class="prose sub">Replace the parts in square brackets with your own details.</p>
+          <div class="letter"><div lang="nl" id="letter">${lines(x.message.nl)}</div><div class="en">${lines(x.message.en)}</div></div><p class="acts left"><button class="btn" data-copy="letter">Copy the Dutch text</button></p></section>
+        ${exercisesSection(x.exercises)}
+        <section id="practice"><h2>Practise for real</h2><dl class="tasks">${x.practice.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl></section>
+        <nav class="prevnext" aria-label="More"><a href="#/">Contents</a>${SPORT.filter(o => o !== x).map(o => `<a href="#/sport/${o.id}">${esc(o.title)}</a>`).join('')}</nav>
       </article>`,
     };
   }
@@ -154,28 +186,37 @@
 
   /* cards: one week, or 20 random words from a range of weeks */
   function cardsPage(arg) {
+    const x = sport(arg);
+    if (x) {
+      const words = x.words.flatMap(s => s[1]); shuffle(words);
+      return cardsView(`#/sport/${x.id}`, x.title, 'Word cards', words, x.id);
+    }
     const [a, b] = arg.split('-').map(Number);
     const to = b || a;
     if (!week(a) || !week(to)) return notFound();
     let words = C.weeks.slice(a - 1, to).flatMap(w => w.words);
     shuffle(words = [...words]); if (b) words = words.slice(0, 20);
+    return cardsView(`#/week/${to}`, `Week ${to}: ${week(to).title}`, b ? `Word test, weeks ${a} to ${b}` : 'Word cards', words, b ? null : a);
+  }
+  // scoreKey: a week number or sport id to keep the best score for, or null
+  function cardsView(href, from, title, words, scoreKey) {
     return {
-      title: b ? `Word test, weeks ${a} to ${b}` : `Cards, week ${a}`, nav: 'home',
-      html: `<div class="cards"><p class="when"><a href="#/week/${to}">Week ${to}: ${esc(week(to).title)}</a></p><h1>${b ? `Word test, weeks ${a} to ${b}` : 'Word cards'}</h1>
+      title: `${title}, ${from}`, nav: 'home',
+      html: `<div class="cards"><p class="when"><a href="${href}">${esc(from)}</a></p><h1>${title}</h1>
         <div class="bar"><label class="tog"><input type="checkbox" id="flip"> Show Dutch first</label>${slowToggle()}</div><div id="deck"></div></div>`,
-      after() { deck(words, b ? null : a); },
+      after() { deck(words, scoreKey); },
     };
   }
   function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } }
-  function deck(words, weekNo) {
+  function deck(words, scoreKey) {
     const box = $('#deck'), total = words.length;
     let queue = words.map(w => ({ w, first: true })), right = 0, shown = false;
     const draw = focus => {
       if (!queue.length) {
-        const best = weekNo ? state.score[weekNo] : undefined;
-        if (weekNo && (best === undefined || right > best)) { state.score[weekNo] = right; save(); }
-        box.innerHTML = `<div class="card"><p class="big">${right} of ${total}</p><p>right the first time.${weekNo ? ` Best so far: ${Math.max(right, best || 0)}.` : ''}</p></div><div class="acts"><button class="btn" data-act="again">Go again</button></div>`;
-        $('[data-act]', box).onclick = () => { shuffle(words); deck(words, weekNo); };
+        const best = scoreKey ? state.score[scoreKey] : undefined;
+        if (scoreKey && (best === undefined || right > best)) { state.score[scoreKey] = right; save(); }
+        box.innerHTML = `<div class="card"><p class="big">${right} of ${total}</p><p>right the first time.${scoreKey ? ` Best so far: ${Math.max(right, best || 0)}.` : ''}</p></div><div class="acts"><button class="btn" data-act="again">Go again</button></div>`;
+        $('[data-act]', box).onclick = () => { shuffle(words); deck(words, scoreKey); };
         if (focus) $('[data-act]', box).focus();
         return;
       }
@@ -263,7 +304,14 @@
     ...w.grammar.flatMap((g, i) => [{ w: w.n, s: `grammar-${i + 1}`, a: g.title, b: g.text.replace(/<[^>]+>/g, ''), kind: 'Grammar' },
       ...g.examples.map(([a, b]) => ({ w: w.n, s: `grammar-${i + 1}`, a, b, kind: 'Example', nl: 1 }))]),
     ...w.dialogue.map(([, a, b]) => ({ w: w.n, s: 'dialogue', a, b, kind: 'Dialogue', nl: 1 })),
-  ]).concat(C.verbs.map(r => ({ ref: 'verbs', a: r[0], b: `${r[3]}: ${r[1]}, ${r[2]}`, kind: 'Verb', nl: 1 }))).map(e => ({ ...e, fa: fold(e.a), fb: fold(e.b) }));
+  ]).concat(SPORT.flatMap(x => {
+    const at = (s, a, b, kind, isNl) => ({ href: `#/sport/${x.id}${s ? '/' + s : ''}`, from: x.id, a, b, kind, nl: isNl });
+    return [at('', x.title, x.goal, 'Topic'), ...x.words.flatMap(s => s[1].map(([a, b]) => at('words', a, b, 'Word', 1))),
+      ...x.phrases.flatMap(p => p[1].map(([a, b]) => at('phrases', a, b, 'Phrase', 1))),
+      ...x.dialogues.flatMap(([, d], i) => d.map(([, a, b]) => at(`dialogue-${i + 1}`, a, b, 'Dialogue', 1))),
+      ...x.reading.words.map(([a, b]) => at('reading', a, b, 'Word', 1)),
+      ...x.facts.map(([a, b]) => at('how', a, b.replace(/<[^>]+>/g, ''), 'How it works'))];
+  })).concat(C.verbs.map(r => ({ ref: 'verbs', a: r[0], b: `${r[3]}: ${r[1]}, ${r[2]}`, kind: 'Verb', nl: 1 }))).map(e => ({ ...e, fa: fold(e.a), fb: fold(e.b) }));
   function results(q) {
     q = fold(q.trim()); if (q.length < 2) return null;
     const rank = e => {
@@ -286,7 +334,7 @@
         const run = () => {
           const r = results(input.value);
           $('#count').textContent = r === null ? 'Type at least two letters.' : r.length ? `${r.length} found${r.length > 60 ? ', showing the first 60' : ''}` : 'Nothing found. Try the basic form of the word, such as “lopen” instead of “loopt”.';
-          $('#hits').innerHTML = (r || []).slice(0, 60).map(e => `<li>${e.nl ? say(e.a) : '<span class="say ghost"></span>'}<a href="${e.ref ? `#/reference/${e.ref}` : `#/week/${e.w}${e.s ? '/' + e.s : ''}`}"><b ${e.nl ? 'lang="nl"' : ''}>${esc(e.a)}</b><span>${esc(e.b.length > 130 ? e.b.slice(0, 130).replace(/\s\S*$/, '') + ' …' : e.b)}</span><small>${e.kind}${e.w ? `, week ${e.w}` : ''}</small></a></li>`).join('');
+          $('#hits').innerHTML = (r || []).slice(0, 60).map(e => `<li>${e.nl ? say(e.a) : '<span class="say ghost"></span>'}<a href="${e.href ? e.href : e.ref ? `#/reference/${e.ref}` : `#/week/${e.w}${e.s ? '/' + e.s : ''}`}"><b ${e.nl ? 'lang="nl"' : ''}>${esc(e.a)}</b><span>${esc(e.b.length > 130 ? e.b.slice(0, 130).replace(/\s\S*$/, '') + ' …' : e.b)}</span><small>${e.kind}${e.w ? `, week ${e.w}` : e.from ? `, ${e.from}` : ''}</small></a></li>`).join('');
         };
         input.oninput = () => { run(); history.replaceState(null, '', '#/search/' + encodeURIComponent(input.value)); };
         run(); input.focus();
@@ -303,11 +351,11 @@
     try { arg = arg && decodeURIComponent(arg); } catch (e) { arg = ''; }
     const n = Number(arg);
     if (page === 'reference') section = arg;
-    const key = page === 'week' ? `week/${arg}` : page === 'reference' ? 'reference' : raw;
+    const key = page === 'week' || page === 'sport' ? `${page}/${arg}` : page === 'reference' ? 'reference' : raw;
     const first = current === null, same = key === current;
     if (!same) {
       stopSpeech();
-      const v = !page ? home() : page === 'week' && week(n) ? weekPage(n) : page === 'cards' && arg ? cardsPage(arg) : page === 'reference' ? reference() : page === 'guide' ? guide() : page === 'search' ? search(arg) : notFound();
+      const v = !page ? home() : page === 'week' && week(n) ? weekPage(n) : page === 'sport' && sport(arg) ? sportPage(sport(arg)) : page === 'cards' && arg ? cardsPage(arg) : page === 'reference' ? reference() : page === 'guide' ? guide() : page === 'search' ? search(arg) : notFound();
       current = key;
       main.innerHTML = v.html;
       document.title = page ? `${v.title} | Marquez Family - Dutch Learning Journey` : 'Marquez Family - Dutch Learning Journey';
@@ -328,6 +376,12 @@
     if (a && a.getAttribute('href') === location.hash) route(); // same link twice: scroll there again
     const s = e.target.closest('[data-say]');
     if (s) { speak([s.dataset.say]); return; }
+    const c = e.target.closest('[data-copy]');
+    if (c) {
+      const text = $$('p', document.getElementById(c.dataset.copy)).map(p => p.innerText).join('\n\n');
+      (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast('Copied. Paste it into your e-mail.'), () => toast('Copying is blocked here. Select the text and copy it yourself.'));
+      return;
+    }
     const p = e.target.closest('[data-play]');
     if (p) {
       if (p.classList.contains('playing')) { stopSpeech(); endPlay(); return; }

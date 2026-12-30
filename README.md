@@ -2,7 +2,7 @@
 
 A website for learning Dutch from zero: 26 weekly topics, one hour every evening, 30 December 2026 to 29 June 2027.
 
-Each week has a seven-evening plan, 30 words, two grammar lessons, a dialogue, a reading text, exercises with answers, and speaking and writing tasks. The site also has word cards, search, audio, irregular verbs and a pronunciation guide.
+Each week has a seven-evening plan, 30 words, two grammar lessons, a dialogue, a reading text, exercises with answers, and speaking and writing tasks. Two extra sections cover joining a tennis club and football for the kids. The site also has word cards, search, audio, irregular verbs and a pronunciation guide.
 
 ## Open it
 
@@ -15,6 +15,7 @@ To put it online with GitHub Pages: **Settings > Pages > Deploy from a branch**,
 | File | What it holds |
 | --- | --- |
 | `js/course.js` | All lessons, words, exercises and verbs. Edit text here. |
+| `js/sport.js` | The extra sections on joining a tennis club and football for the kids. |
 | `js/plan.js` | Start date, the seven evenings and the checkpoints. The start date itself is `start` in `course.js`. |
 | `js/app.js` | The pages, audio, word cards and search. |
 | `css/style.css` | How it looks. |
