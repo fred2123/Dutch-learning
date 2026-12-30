@@ -8,13 +8,40 @@
   const week = n => C.weeks[n - 1];
   const sport = id => SPORT.find(x => x.id === id);
 
-  /* ---------- progress, kept in this browser ---------- */
-  const KEY = 'dutch-progress';
-  let state = { done: {}, score: {}, checks: {}, slow: false };
-  try { state = { ...state, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) { /* storage blocked */ }
+  /* ---------- people and their progress, kept in this browser ---------- */
+  const PEOPLE = window.PEOPLE, KEY = 'dutch-progress', WHO = 'dutch-person';
+  const person = id => PEOPLE.find(p => p.id === id);
+  const isDate = s => /^20\d\d-\d\d-\d\d$/.test(s) && !isNaN(Date.parse(s));
+  const isTime = s => /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+  // Only known fields of the right type get in, also from a loaded file.
+  function clean(d) {
+    d = d && typeof d === 'object' ? d : {};
+    const flags = o => Object.fromEntries(Object.entries(o || {}).filter(x => x[1] === true));
+    return {
+      done: flags(d.done), checks: flags(d.checks), slow: d.slow === true,
+      score: Object.fromEntries(Object.entries(d.score || {}).filter(x => Number.isFinite(x[1]))),
+      start: isDate(d.start) ? d.start : C.start, time: isTime(d.time) ? d.time : '21:00',
+    };
+  }
+  const read = key => { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } };
+  const load = id => clean(read(`${KEY}:${id}`));
+  const write = (key, text) => { try { localStorage.setItem(key, text); return true; } catch (e) { return false; } };
+  // Before there were profiles, all progress belonged to the first person.
+  if (read(KEY) && !read(`${KEY}:${PEOPLE[0].id}`)) write(`${KEY}:${PEOPLE[0].id}`, JSON.stringify(clean(read(KEY))));
+
+  let me = null, state = clean();
+  function choose(id) {
+    me = person(id); state = load(id);
+    P.setStart(state.start); write(WHO, JSON.stringify(id)); showMe();
+  }
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(state)); }
-    catch (e) { toast('Your browser is blocking storage, so progress will not be kept.'); }
+    if (!write(`${KEY}:${me.id}`, JSON.stringify(state))) toast('Your browser is blocking storage, so progress will not be kept.');
+  }
+  const avatar = p => `<span class="av" style="background:${p.colour}" aria-hidden="true">${esc(p.name[0])}</span>`;
+  function showMe() {
+    const a = $('#me');
+    a.hidden = !me;
+    if (me) { a.innerHTML = `${avatar(me)}<span>${esc(me.name)}</span>`; a.setAttribute('aria-label', `${me.name}: change person or settings`); }
   }
   let toastTimer;
   function toast(msg) {
@@ -88,10 +115,11 @@
     else {
       const wk = t.before ? 1 : t.week, day = t.before ? 0 : t.day, d = P.dateOf(wk, day);
       const ev = P.evenings(week(wk))[day], k = `${wk}-${day}`;
-      card = `<p class="when">${t.before ? 'First lesson' : 'Tonight at 21:00'}, ${d.weekday} ${d.text}</p>
+      card = `<p class="when">${esc(me.name)}, ${t.before ? 'your first lesson' : `today at ${state.time}`}, ${d.weekday} ${d.text}</p>
         <h2>${ev.focus}</h2><p class="sub">Week ${wk}: <a href="#/week/${wk}">${esc(week(wk).title)}</a></p>
         ${stepList(ev.steps)}
-        <label class="done"><input type="checkbox" data-done="${k}" ${state.done[k] ? 'checked' : ''}> I did this lesson</label>`;
+        <label class="done"><input type="checkbox" data-done="${k}" ${state.done[k] ? 'checked' : ''}> I did this lesson</label>
+        <p class="sub"><a href="#/people/plan">Change your first day or time</a></p>`;
     }
     const total = Object.values(state.done).filter(Boolean).length;
     return {
@@ -338,25 +366,51 @@
   function guide() {
     return {
       title: 'How it works', nav: 'guide', html: `<article class="week"><header><h1>How it works</h1></header>
-      <section><p class="prose">Every week has one topic and the same seven-evening rhythm. Open the contents page at nine o’clock: tonight’s lesson is at the top. Tick it when you finish, and one tile fills in.</p></section>
+      <section><p class="prose">Every week has one topic and the same seven-evening rhythm. Open the contents page at your lesson time: today’s lesson is at the top. Tick it when you finish, and one tile fills in.</p></section>
       <section><h2>What you can expect after six months</h2><p class="prose">An hour a day adds up to about 180 hours. For most English speakers that is enough for a good <b>A2 level</b>: you can handle shops, appointments, travel, small talk and simple news, and tell people about your life. The grammar in the second half already reaches into B1. You will not be fluent yet, and fast conversations between native speakers will still be hard. Any extra Dutch in your day moves you further.</p></section>
       <section><h2>Five habits that matter most</h2><ol class="prose habits"><li><b>Say everything aloud.</b> Reading silently does not teach your mouth to speak.</li><li><b>Learn every noun with de or het.</b> “het huis”, never just “huis”.</li><li><b>Use the word cards.</b> English first, then say the Dutch before you look.</li><li><b>Record yourself every Sunday.</b> Keep the files. They are your best proof of progress.</li><li><b>Never miss twice.</b> If you skip an evening, do 15 minutes of words the next day and carry on with the plan.</li></ol></section>
       <section><h2>Audio</h2><p class="prose">The speaker buttons use the Dutch voice on your own phone or computer. If you hear an English accent or nothing at all, add Dutch in the text-to-speech or spoken content settings of your device, then reload the page.</p><p>${say('Goedenavond! Welkom bij de les.')} <b lang="nl">Goedenavond! Welkom bij de les.</b></p></section>
       <section><h2>Someone to talk to</h2><p class="prose">From week 3, try to speak with a person once a week: a colleague, a neighbour, a taalcafé or an online tutor. You can also practise with Claude. Try: <i>“Speak simple A1 Dutch with me about ordering in a café. Correct my mistakes after each answer.”</i></p></section>
-      <section><h2>Your progress</h2><p class="prose">Ticks and scores are saved only in this browser. To move them to another device, save a copy here and load it there.</p><p class="acts left"><button class="btn quiet" id="exp">Save a copy</button><label class="btn quiet file">Load a copy<input type="file" id="imp" accept="application/json,.json"></label></p></section></article>`,
+      <section><h2>Your progress</h2><p class="prose">Each person has their own ticks, scores, first day and lesson time. <a href="#/people">Change person, or move your progress to another device</a>.</p></section></article>`,
+    };
+  }
+
+  /* who is studying, and that person's settings */
+  function people() {
+    const row = p => {
+      const s = me && p.id === me.id ? state : load(p.id), t = P.today(s.start), n = Object.keys(s.done).length;
+      const where = t.before ? 'Not started yet' : t.after ? 'Finished all weeks' : `Week ${t.week}: ${esc(week(t.week).title)}`;
+      return `<button class="who-card" data-person="${p.id}" ${me === p ? 'aria-current="true"' : ''}>${avatar(p)}<b>${esc(p.name)}</b><span>${where}</span><small>${n} of ${WEEKS * 7} lessons done</small></button>`;
+    };
+    return {
+      title: 'Who is studying?', nav: '', html: `<article class="week"><header><h1>Who is studying?</h1><p class="goal">Choose your name. Everyone has their own lessons, ticks and word scores.</p></header>
+        <section><div class="people">${PEOPLE.map(row).join('')}</div></section>
+        ${me ? `<section id="plan"><h2>${esc(me.name)}’s plan</h2><p class="prose">Set the day of your first lesson and the time you like to study. Your ticks stay where they are.</p>
+          <div class="fields"><label>First day<input type="date" id="start" value="${state.start}" required></label><label>Lesson time<input type="time" id="time" value="${state.time}" required></label></div></section>
+        <section id="move"><h2>Use another device</h2><p class="prose">Progress is saved only in this browser. To continue on your phone or another computer, save a copy here, send the file to yourself, and load it there.</p>
+          <p class="acts left"><button class="btn quiet" id="exp">Save ${esc(me.name)}’s progress</button><label class="btn quiet file">Load a saved copy<input type="file" id="imp" accept="application/json,.json"></label></p></section>` : ''}</article>`,
       after() {
+        $$('[data-person]').forEach(b => b.onclick = () => {
+          choose(b.dataset.person); current = null;
+          if (/^#\/people/.test(location.hash)) location.hash = '#/'; else route();
+        });
+        if (!me) return;
+        $('#start').onchange = e => { if (isDate(e.target.value)) { state.start = e.target.value; P.setStart(state.start); save(); toast(`Saved. Your first lesson is ${P.dateOf(1, 0).weekday} ${P.dateOf(1, 0).text}.`); } };
+        $('#time').onchange = e => { if (isTime(e.target.value)) { state.time = e.target.value; save(); toast(`Saved. Your lesson time is ${state.time}.`); } };
         $('#exp').onclick = () => {
           const a = document.createElement('a');
-          a.href = URL.createObjectURL(new Blob([JSON.stringify(state)], { type: 'application/json' }));
-          a.download = 'dutch-progress.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+          a.href = URL.createObjectURL(new Blob([JSON.stringify({ person: me.id, ...state })], { type: 'application/json' }));
+          a.download = `dutch-progress-${me.id}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
         };
         $('#imp').onchange = async ev => {
           const f = ev.target.files[0]; if (!f) return;
           try {
             const d = JSON.parse(await f.text());
             if (!d || typeof d.done !== 'object' || d.done === null) throw 0;
-            state = { done: { ...d.done }, score: { ...d.score }, checks: { ...d.checks }, slow: !!d.slow }; save(); toast('Progress loaded.');
-          } catch (e) { toast('That file is not a saved copy of your progress. Nothing was changed.'); }
+            const id = person(d.person) ? d.person : me.id; // a file always goes to the person it was saved for
+            if (!write(`${KEY}:${id}`, JSON.stringify(clean(d)))) throw 0;
+            choose(id); current = null; route(); toast(`Progress loaded for ${me.name}.`);
+          } catch (e) { toast('That file could not be loaded. Nothing was changed.'); }
           ev.target.value = '';
         };
       },
@@ -418,13 +472,14 @@
     let [page, arg, section] = raw.split('/');
     try { arg = arg && decodeURIComponent(arg); } catch (e) { arg = ''; }
     const n = Number(arg);
-    if (page === 'reference') section = arg;
-    const key = page === 'week' || page === 'sport' ? `${page}/${arg}` : page === 'reference' ? 'reference' : raw;
+    if (page === 'reference' || page === 'people') section = arg;
+    const key = !me ? 'choose' : page === 'people' ? 'people' : page === 'week' || page === 'sport' ? `${page}/${arg}` : page === 'reference' ? 'reference' : raw;
     const first = current === null, same = key === current;
     if (!same) {
       stopSpeech();
-      const v = !page ? home() : page === 'week' && week(n) ? weekPage(n) : page === 'sport' && sport(arg) ? sportPage(sport(arg)) : page === 'vocabulary' && (!arg || VOCAB.level(arg)) ? vocabulary(arg || 'basic') : page === 'cards' && arg ? cardsPage(arg) : page === 'reference' ? reference() : page === 'next' ? next() : page === 'guide' ? guide() : page === 'search' ? search(arg) : notFound();
+      const v = !me || page === 'people' ? people() : !page ? home() : page === 'week' && week(n) ? weekPage(n) : page === 'sport' && sport(arg) ? sportPage(sport(arg)) : page === 'vocabulary' && (!arg || VOCAB.level(arg)) ? vocabulary(arg || 'basic') : page === 'cards' && arg ? cardsPage(arg) : page === 'reference' ? reference() : page === 'next' ? next() : page === 'guide' ? guide() : page === 'search' ? search(arg) : notFound();
       current = key;
+      document.body.classList.toggle('choosing', !me);
       main.innerHTML = v.html;
       document.title = page ? `${v.title} | Marquez Family - Dutch Learning Journey` : 'Marquez Family - Dutch Learning Journey';
       $$('[data-nav]').forEach(a => a.dataset.nav === v.nav ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
@@ -493,5 +548,7 @@
     fb.innerHTML = ok ? `Goed zo! <span lang="nl">${esc(f.dataset.answer)}</span>` : `${val ? 'Compare with' : 'Answer'}: <span lang="nl">${esc(f.dataset.answer)}</span>`;
   });
 
+  const last = read(WHO);
+  if (person(last)) choose(last);
   route();
 })();

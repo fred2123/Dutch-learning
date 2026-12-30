@@ -2,8 +2,8 @@
 (function () {
   const C = window.COURSE;
   const DAY = 86400000;
-  const [sy, sm, sd] = C.start.split('-').map(Number);
-  const START = Date.UTC(sy, sm - 1, sd);
+  const day0 = iso => { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+  let start = day0(C.start); // each person can choose their own first day
   const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
   const DAYS = 'Sun Mon Tue Wed Thu Fri Sat'.split(' ');
 
@@ -86,15 +86,16 @@
   }
 
   function dateOf(week, day) {
-    const d = new Date(START + ((week - 1) * 7 + day) * DAY);
+    const d = new Date(start + ((week - 1) * 7 + day) * DAY);
     return { weekday: DAYS[d.getUTCDay()], text: `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`, year: d.getUTCFullYear() };
   }
-  // Lesson for the visitor's own calendar date. index runs from 0 to 181 during the course.
-  function today(now = new Date()) {
-    const index = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - START) / DAY);
+  // Lesson for the visitor's own calendar date, counted from their first day.
+  function today(from) {
+    const now = new Date(), first = from ? day0(from) : start;
+    const index = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - first) / DAY);
     const total = C.weeks.length * 7;
     return { index, before: index < 0, after: index >= total, week: Math.floor(index / 7) + 1, day: ((index % 7) + 7) % 7 };
   }
 
-  window.PLAN = { PARTS, TESTS, evenings, dateOf, today, ext };
+  window.PLAN = { PARTS, TESTS, evenings, dateOf, today, ext, setStart(iso) { start = day0(iso); } };
 })();

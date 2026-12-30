@@ -19,6 +19,7 @@ To put it online with GitHub Pages: **Settings > Pages > Deploy from a branch**,
 | `js/roadmap.js` | The plan for weeks 27 to 52 and for year two. |
 | `js/sport.js` | The extra sections on playing at a tennis club and football for the kids. |
 | `js/vocab.js` | Extra words for the English to Dutch vocabulary, and the level of each word. |
+| `js/people.js` | The profiles. |
 | `js/plan.js` | Start date, the seven evenings and the checkpoints. The start date itself is `start` in `course.js`. |
 | `js/app.js` | The pages, audio, word cards and search. |
 | `css/style.css` | How it looks. |
@@ -31,6 +32,6 @@ To put it online with GitHub Pages: **Settings > Pages > Deploy from a branch**,
 
 The contents, dates, progress tiles, checkpoints, cards, search and vocabulary list update by themselves.
 
-Progress ticks are saved only in the browser you use. "How it works" has buttons to move them to another device.
+Everyone has their own profile with progress, first day and lesson time. This is saved only in the browser you use. The profile page has buttons to move it to another device. There are no passwords: anyone using the same browser can open every profile.
 
 The font is Inter, under the licence in `fonts/LICENSE.txt`.
