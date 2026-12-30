@@ -2,6 +2,7 @@
 window.SPORT = [
   {
     id: 'tennis',
+    sport: 'Tennis',
     title: 'Your first game at the tennis club',
     short: 'Say hello, find a partner, keep score, chat at the bar',
     goal: 'Walk into your club, find someone to play with, play a match with a little Dutch and stay for a drink afterwards.',
@@ -81,6 +82,7 @@ window.SPORT = [
   },
   {
     id: 'football',
+    sport: 'Football',
     title: 'Football for the kids',
     short: 'Meet the trainer, read the team chat, match day, cheering',
     goal: 'Talk to the trainer and the other parents, understand the team chat, and cheer along the line.',

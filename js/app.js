@@ -1,5 +1,5 @@
 (function () {
-  const C = window.COURSE, P = window.PLAN, SPORT = window.SPORT;
+  const C = window.COURSE, P = window.PLAN, SPORT = window.SPORT, VOCAB = window.VOCAB;
   const main = document.getElementById('main');
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -191,6 +191,11 @@
       const words = x.words.flatMap(s => s[1]); shuffle(words);
       return cardsView(`#/sport/${x.id}`, x.title, 'Word cards', words, x.id);
     }
+    const l = VOCAB.level(arg);
+    if (l) {
+      const words = l.words.map(([en, d]) => [d, en]); shuffle(words);
+      return cardsView(`#/vocabulary/${l.id}`, `Vocabulary: ${l.name}`, '20 random words', words.slice(0, 20), null);
+    }
     const [a, b] = arg.split('-').map(Number);
     const to = b || a;
     if (!week(a) || !week(to)) return notFound();
@@ -237,7 +242,46 @@
     draw();
   }
 
+  /* vocabulary: English to Dutch, three levels */
+  let vocabView = 'topic';
+  const vocabRows = words => `<ul>${words.map(([en, d]) => `<li><span>${esc(en)}</span><b class="nl" lang="nl">${esc(d)}</b>${say(d)}</li>`).join('')}</ul>`;
+  function vocabulary(id) {
+    const l = VOCAB.level(id);
+    return {
+      title: `Vocabulary: ${l.name}`, nav: 'reference', html: `<article class="week vocab"><header><p class="when"><a href="#/reference">Reference</a></p><h1>Vocabulary</h1><p class="goal">English to Dutch, ${VOCAB.LEVELS.reduce((n, x) => n + x.words.length, 0)} words in three levels.</p></header>
+        <nav class="tabs" aria-label="Level">${VOCAB.LEVELS.map(x => `<a href="#/vocabulary/${x.id}" ${x === l ? 'aria-current="page"' : ''}>${x.name}</a>`).join('')}</nav>
+        <section><label for="vq">Look up a word in all three levels, in English or Dutch</label><input id="vq" type="search" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <div class="bar"><label class="tog"><input type="checkbox" id="az" ${vocabView === 'az' ? 'checked' : ''}> A to Z</label><label class="tog"><input type="checkbox" data-hide="nl"> Hide Dutch</label>${slowToggle()}<a class="btn" href="#/cards/${l.id}">Practise 20 words</a></div>
+          <p class="sub" id="vcount" role="status"></p><div id="vlist"></div></section></article>`,
+      after() {
+        const input = $('#vq'), list = $('#vlist');
+        const groups = g => `<div class="vgroups">${g.map(([name, words, href]) => `<div class="vgroup"><h2>${href ? `<a href="${href}">${esc(name)}</a>` : esc(name)}</h2>${vocabRows(words)}</div>`).join('')}</div>`;
+        const run = () => {
+          const q = fold(input.value.trim());
+          if (q) {
+            const hit = VOCAB.LEVELS.map(x => [x.name, x.words.filter(w => fold(w[0]).includes(q) || fold(w[1]).includes(q))
+              .sort((a, b) => (VOCAB.sortKey(b[0]).startsWith(q) ? 1 : 0) - (VOCAB.sortKey(a[0]).startsWith(q) ? 1 : 0))]).filter(x => x[1].length);
+            const n = hit.reduce((s, x) => s + x[1].length, 0);
+            $('#vcount').textContent = n ? `${n} found` : 'Nothing found. Try a shorter part of the word.';
+            list.innerHTML = groups(hit);
+            return;
+          }
+          $('#vcount').textContent = `${l.name}: ${l.words.length} words. ${l.note}.`;
+          if (vocabView === 'az') {
+            const by = {};
+            l.words.forEach(w => { const c = VOCAB.sortKey(w[0])[0].toUpperCase(); (by[c] = by[c] || []).push(w); });
+            list.innerHTML = groups(Object.entries(by));
+          } else list.innerHTML = groups(l.topics.map(t => [t.name, t.words, t.href]));
+        };
+        input.oninput = run;
+        $('#az').onchange = e => { vocabView = e.target.checked ? 'az' : 'topic'; run(); };
+        run();
+      },
+    };
+  }
+
   const REF = [
+    ['vocabulary', 'Vocabulary', 'English to Dutch: basic, intermediate and advanced'],
     ['sounds', 'Sounds of Dutch', 'How each letter combination is said'],
     ['phrases', 'Survival phrases', 'Ten sentences for any conversation'],
     ['numbers', 'Numbers and months', '0 to 1000, January to December'],
@@ -259,6 +303,7 @@
     return {
       title: 'Reference', nav: 'reference', html: `<article class="week ref"><header><h1>Reference</h1></header>
       <nav class="tabs" aria-label="On this page">${REF.map(([id, name]) => `<a href="#/reference/${id}">${name}</a>`).join('')}</nav>
+      <section id="vocabulary"><h2>Vocabulary, English to Dutch</h2><div class="levels">${VOCAB.LEVELS.map(l => `<a href="#/vocabulary/${l.id}"><b>${l.name}</b><span>${l.words.length} words</span><small>${l.note}</small></a>`).join('')}</div></section>
       <section id="sounds"><h2>Sounds of Dutch</h2><p class="prose">Dutch spelling is regular: once you know these sounds, you can read any word aloud.</p>${table(C.sounds.map(([a, b, c]) => [`<b>${esc(a)}</b>`, esc(b), `<span class="wl">${say(c)}${nl(c)}</span>`]), ['Letters', 'Sound', 'Examples'])}</section>
       <section id="phrases"><h2>Survival phrases</h2><p class="prose">The last column is a rough guide: <b>gh</b> is the throat sound, <b>uu</b> is “ee” with rounded lips.</p>${table(C.phrases.map(([a, b, c]) => [`<span class="wl">${say(a)}${v(a)}</span>`, esc(b), esc(c)]), ['Dutch', 'English', 'Say it like'])}</section>
       <section id="numbers"><h2>Numbers and months</h2><ul class="nums">${C.numbers.map(([a, b]) => `<li>${say(b.replace(/ \(.*/, ''))}<b>${a}</b> ${nl(b)}</li>`).join('')}</ul><h3>Months</h3><ul class="nums">${C.months.map(m => `<li>${say(m)}${nl(m)}</li>`).join('')}</ul></section>
@@ -311,7 +356,7 @@
       ...x.dialogues.flatMap(([, d], i) => d.map(([, a, b]) => at(`dialogue-${i + 1}`, a, b, 'Dialogue', 1))),
       ...x.reading.words.map(([a, b]) => at('reading', a, b, 'Word', 1)),
       ...x.facts.map(([a, b]) => at('how', a, b.replace(/<[^>]+>/g, ''), 'How it works'))];
-  })).concat(C.verbs.map(r => ({ ref: 'verbs', a: r[0], b: `${r[3]}: ${r[1]}, ${r[2]}`, kind: 'Verb', nl: 1 }))).map(e => ({ ...e, fa: fold(e.a), fb: fold(e.b) }));
+  })).concat(VOCAB.LEVELS.flatMap(l => l.topics.filter(t => !t.href).flatMap(t => t.words.map(([en, d]) => ({ href: `#/vocabulary/${l.id}`, from: l.name.toLowerCase(), a: d, b: en, kind: 'Word', nl: 1 }))))).concat(C.verbs.map(r => ({ ref: 'verbs', a: r[0], b: `${r[3]}: ${r[1]}, ${r[2]}`, kind: 'Verb', nl: 1 }))).map(e => ({ ...e, fa: fold(e.a), fb: fold(e.b) }));
   function results(q) {
     q = fold(q.trim()); if (q.length < 2) return null;
     const rank = e => {
@@ -355,7 +400,7 @@
     const first = current === null, same = key === current;
     if (!same) {
       stopSpeech();
-      const v = !page ? home() : page === 'week' && week(n) ? weekPage(n) : page === 'sport' && sport(arg) ? sportPage(sport(arg)) : page === 'cards' && arg ? cardsPage(arg) : page === 'reference' ? reference() : page === 'guide' ? guide() : page === 'search' ? search(arg) : notFound();
+      const v = !page ? home() : page === 'week' && week(n) ? weekPage(n) : page === 'sport' && sport(arg) ? sportPage(sport(arg)) : page === 'vocabulary' && (!arg || VOCAB.level(arg)) ? vocabulary(arg || 'basic') : page === 'cards' && arg ? cardsPage(arg) : page === 'reference' ? reference() : page === 'guide' ? guide() : page === 'search' ? search(arg) : notFound();
       current = key;
       main.innerHTML = v.html;
       document.title = page ? `${v.title} | Marquez Family - Dutch Learning Journey` : 'Marquez Family - Dutch Learning Journey';
