@@ -14,6 +14,12 @@
     { from: 14, to: 17, name: 'Month 4', theme: 'Reasons and opinions' },
     { from: 18, to: 22, name: 'Month 5', theme: 'Stories and detail' },
     { from: 23, to: 26, name: 'Month 6', theme: 'Fluency' },
+    { from: 27, to: 30, name: 'Month 7', theme: 'People around you' },
+    { from: 31, to: 35, name: 'Month 8', theme: 'Running your life' },
+    { from: 36, to: 39, name: 'Month 9', theme: 'Work' },
+    { from: 40, to: 43, name: 'Month 10', theme: 'Stories and culture' },
+    { from: 44, to: 48, name: 'Month 11', theme: 'The world around you' },
+    { from: 49, to: 52, name: 'Month 12', theme: 'Independent speaker' },
   ];
   const TESTS = [
     'Introduce yourself and your family, then order something in a café. Speak for two minutes without notes.',
@@ -22,6 +28,12 @@
     'Explain what your work is, why you do it, and give your opinion on two topics. Use omdat, dat and als. Four minutes.',
     'Tell a story about your childhood, then describe a famous person and your view on the environment. Five minutes.',
     'Have a 15-minute conversation, or talk for eight minutes about past, present, plans and opinions. Then listen to your week 1 recording.',
+    'Chat for ten minutes with someone you don’t know well: your week, your neighbourhood and a plan together.',
+    'Explain a recipe, a purchase that went wrong and one healthy habit. Six minutes without notes.',
+    'Hold a job interview of ten minutes, then summarise it in a formal e-mail.',
+    'Tell a story of five minutes and recommend a film or book. Record both and compare with week 26.',
+    'Retell a news article, explain the cause and the result, and give your opinion. Six minutes.',
+    'Have a 20-minute conversation in Dutch only, and do a full B1 practice exam.',
   ];
   const LINKS = {
     learndutch: ['LearnDutch.org', 'https://www.learndutch.org/'],
@@ -31,7 +43,8 @@
   };
   const ext = k => `<a href="${LINKS[k][1]}" target="_blank" rel="noopener">${LINKS[k][0]}</a>`;
 
-  function listening(n) {
+  function listening(n, own) {
+    if (own) return own; // a week can bring its own listening task
     const base = `${ext('learndutch')}, “1000 most common words”, lessons ${2 * n - 1} and ${2 * n}. Watch once without text, once with.`;
     if (n < 8) return base;
     if (n < 14) return `${base} If time is left: one ${ext('potje')} episode.`;
@@ -43,7 +56,7 @@
       24: 'NOS Jeugdjournaal: watch today’s episode twice and write down three headlines.',
       25: `${ext('duo')}, A2 Speaking, on a computer, not in Safari.`,
       26: 'Een Beetje Nederlands (podcast): one episode without stopping. Compare with week 21.',
-    }[n];
+    }[n] || 'Een Beetje Nederlands (podcast): one episode without the transcript. Retell it aloud in one minute.';
   }
 
   // Seven evenings of 60 minutes. Each step is [minutes, html].
@@ -61,7 +74,7 @@
       ['Words and dialogue', [[10, review], [20, `Learn ${to('words', 'word set 1')}`], [20, `Read the ${to('dialogue', 'dialogue')}, then say it along with the audio`], [10, 'Make five sentences of your own, aloud']]],
       ['Grammar 1', [[5, 'Review set 1'], [15, `Learn ${to('words', 'word set 2')}`], [25, `${to('grammar-1', w.grammar[0].title)}. Read the examples aloud`], [15, to('exercises', 'Exercise A')]]],
       ['Grammar 2', [[5, 'Review sets 1 and 2'], [15, `Learn ${to('words', 'word set 3')}`], [25, `${to('grammar-2', w.grammar[1].title)}. Read the examples aloud`], [15, to('exercises', 'Exercise B')]]],
-      ['Listening', [[10, `Review ${cards(n, 'all 30 words')}`], [30, listening(n)], [20, `Dictation: hide the Dutch, play the ${to('dialogue', 'dialogue')} line by line and write what you hear`]]],
+      ['Listening', [[10, `Review ${cards(n, 'all 30 words')}`], [30, listening(n, w.listening)], [20, `Dictation: hide the Dutch, play the ${to('dialogue', 'dialogue')} line by line and write what you hear`]]],
       ['Speaking', [[10, `${to('words', 'Hide the Dutch')} and say each word from the English`], [15, 'Act out the dialogue from memory, both roles'], [25, `${to('speak-write', 'Speaking task')}. Record yourself`], [10, 'Listen back, fix three things, record again']]],
       ['Reading and writing', n === 23
         ? [[5, say], [15, read], [20, `${ext('duo')}, A2 Reading: first part`], [20, to('speak-write', 'Writing task')]]

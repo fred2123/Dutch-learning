@@ -1,4 +1,4 @@
-// The English to Dutch vocabulary list. It joins the words of the 26 weeks and the sports
+// The English to Dutch vocabulary list. It joins the words of all weeks and the sports
 // sections with the extra themes below. Format of a line: English = Dutch.
 (function () {
   const EXTRA = {
@@ -33,7 +33,7 @@
     },
   };
 
-  // Weeks 1 to 9 are basic, 10 to 20 intermediate, 21 to 26 advanced, except these words.
+  // Weeks 1 to 9 are basic, 10 to 20 intermediate, 21 and later advanced, except these words.
   const BASIC = 'de school|de bibliotheek|het park|de kerk|het centrum|helpen|zien|vinden|geven|eerste|tweede|bij|tot|de film|de muziek|het feest|het boek|het restaurant|de sport|het voetbal|het spel|het cadeau|de verjaardag|de vakantie|dansen|spelen|praten|wandelen|horen|zwemmen|leuk|saai|moeilijk|al|vorige week|vorig jaar|de zon|de zee|het strand|het hotel|de koffer|gaan|het weer|de regen|de wind|de sneeuw|de lente|de zomer|de herfst|de winter|de jas|nat|droog|regenen|misschien|de dokter|het hoofd|de arm|het been|de hand|de voet|het oog|het oor|de buik|de rug|de pijn|ziek|beter|de baan|het kantoor|de computer|de pauze|denken|zeggen|lachen|boos|bang|verdrietig|de kleding|de broek|het shirt|de trui|de jurk|de rok|de schoen|de sok|de hoed|de maat|de kleur|wit|zwart|blauw|geel|bruin|lang|kort|dragen|het leven|de wereld|arm|rijk|het dier|het paard|de vogel|de boot|rennen|het einde|de politie|de voornaam|de achternaam|gratis|zingen|de boom|de bloem|de plant|het papier|schoon|vies|hoog|laag'.split('|');
   const INTERMEDIATE = 'de kunst|de schilder|het schilderij|de schrijver|het festival|de traditie|het nieuws|de zanger|de zangeres|het lied|de feestdag|beroemd|bekend|bijzonder|grappig|slim|verlegen|vrolijk|houden van|schilderen|de natuur|de rivier|het meer|de molen|de lucht|het afval|de vuilnisbak|het plastic|de aarde|de toekomst|gebruiken|weggooien|de fout|het pakket|de bestelling|kapot|verkeerd|beleefd|repareren|ontvangen|aanbieden|klagen|de klacht|het verkeer|stemmen|bouwen|sluiten|openen|gisteravond|ongeveer|het voorbeeld|het verschil|de keuze|daarom|bijvoorbeeld|de gezondheid|oefenen|herhalen|verbeteren|vertalen|uitleggen|het doel|het examen|duidelijk|gewoon|zeker|precies|trouwens|hopelijk|de uitspraak|doorgaan'.split('|');
 

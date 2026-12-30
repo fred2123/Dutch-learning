@@ -1,5 +1,6 @@
 (function () {
-  const C = window.COURSE, P = window.PLAN, SPORT = window.SPORT, VOCAB = window.VOCAB;
+  const C = window.COURSE, P = window.PLAN, SPORT = window.SPORT, VOCAB = window.VOCAB, ROAD = window.ROADMAP;
+  const WEEKS = C.weeks.length;
   const main = document.getElementById('main');
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -83,7 +84,7 @@
   function home() {
     const t = P.today();
     let card;
-    if (t.after) card = `<h2>You reached the end of the plan</h2><p>Every topic stays here to review. Repeat the weeks with empty tiles first.</p>`;
+    if (t.after) card = `<h2>You finished week ${WEEKS}</h2><p class="sub">Take the <a href="#/next">check before you go on</a>, then start the next stage. Every topic stays here to review.</p>`;
     else {
       const wk = t.before ? 1 : t.week, day = t.before ? 0 : t.day, d = P.dateOf(wk, day);
       const ev = P.evenings(week(wk))[day], k = `${wk}-${day}`;
@@ -99,13 +100,15 @@
         <section class="tonight" aria-label="Lesson for today">${card}</section>
         <section class="toc">
           <h1>Contents</h1>
-          <p class="sub">26 weeks, one topic each. Each tile is one evening. <span id="total">${total} of 182</span> done.</p>
+          <p class="sub">${WEEKS} weeks, one topic each. Each tile is one evening. <span id="total">${total} of ${WEEKS * 7}</span> done.</p>
           <h2>For your sports clubs</h2>
           <ul>${SPORT.map(x => `<li><a href="#/sport/${x.id}"><span class="n"></span><span class="t"><b>${esc(x.title)}</b><small>${esc(x.short)}</small></span><span class="r"><small>Extra, any time</small></span></a></li>`).join('')}</ul>
-          ${P.PARTS.map(p => `<h2>${p.name}: ${p.theme}</h2><ul>${C.weeks.slice(p.from - 1, p.to).map(w => `
+          ${P.PARTS.filter(p => p.from <= WEEKS).map(p => `<h2>${p.name}: ${p.theme}</h2><ul>${C.weeks.slice(p.from - 1, p.to).map(w => `
             <li class="${!t.before && !t.after && t.week === w.n ? 'current' : ''}"><a href="#/week/${w.n}"><span class="n">${w.n}</span>
               <span class="t"><b>${esc(w.title)}</b><small>${esc(w.grammar[0].title)}; ${esc(w.grammar[1].title)}</small></span>
               <span class="r"><small>${range(w.n)}</small>${tiles(w.n)}</span></a></li>`).join('')}</ul>`).join('')}
+          <h2>After week ${WEEKS}</h2>
+          <ul><li><a href="#/next"><span class="n"></span><span class="t"><b>What comes next</b><small>The plan for the rest of year one, up to B1, and for year two, up to B2</small></span></a></li></ul>
           <h2>Reference</h2>
           <ul>${REF.map(([id, name, note]) => `<li><a href="#/reference/${id}"><span class="n"></span><span class="t"><b>${name}</b><small>${note}</small></span></a></li>`).join('')}</ul>
         </section>
@@ -126,7 +129,7 @@
     return {
       title: `Week ${n}: ${w.title}`, nav: 'home', html: `
       <article class="week">
-        <header><p class="when">Week ${n} of 26, ${range(n)} ${y}</p><h1>${esc(w.title)}</h1><p class="goal">${esc(w.goal)}</p></header>
+        <header><p class="when">Week ${n} of ${WEEKS}, ${range(n)} ${y}</p><h1>${esc(w.title)}</h1><p class="goal">${esc(w.goal)}</p></header>
         <nav class="tabs" aria-label="On this page">${tabs.map(([id, name]) => `<a href="#/week/${n}/${id}">${name}</a>`).join('')}</nav>
 
         <section id="plan"><h2>Your seven evenings</h2><div class="plan">${P.evenings(w).map((e, i) => {
@@ -149,7 +152,7 @@
         <section id="speak-write"><h2>Speak and write</h2><dl class="tasks"><dt>Speak</dt><dd>${esc(w.speak)}</dd><dt>Write</dt><dd>${esc(w.write)}</dd><dt>Real life</dt><dd>${esc(w.realLife)}</dd><dt>Good to know</dt><dd>${esc(w.goodToKnow)}</dd></dl></section>
 
         ${cp >= 0 ? checkpoint(cp) : ''}
-        <nav class="prevnext" aria-label="Weeks">${n > 1 ? `<a href="#/week/${n - 1}"><small>Week ${n - 1}</small>${esc(week(n - 1).title)}</a>` : '<span></span>'}${n < 26 ? `<a href="#/week/${n + 1}"><small>Week ${n + 1}</small>${esc(week(n + 1).title)}</a>` : ''}</nav>
+        <nav class="prevnext" aria-label="Weeks">${n > 1 ? `<a href="#/week/${n - 1}"><small>Week ${n - 1}</small>${esc(week(n - 1).title)}</a>` : '<span></span>'}${n < WEEKS ? `<a href="#/week/${n + 1}"><small>Week ${n + 1}</small>${esc(week(n + 1).title)}</a>` : '<a href="#/next"><small>After this</small>What comes next</a>'}</nav>
       </article>`,
     };
   }
@@ -240,6 +243,26 @@
     };
     $('#flip').onchange = () => { shown = false; draw(); };
     draw();
+  }
+
+  /* what comes after the written weeks */
+  function next() {
+    const planned = ROAD.year1.filter(r => r[0] > WEEKS);
+    const stage = (when, level, text) => `<div><small>${when}</small><b>${level}</b><span>${text}</span></div>`;
+    const checks = ['I scored 16 or more in the last word test.', 'I can talk about my past, my present and my plans for five minutes.', 'I can tell a short story with toen, terwijl and daarna.', 'I can put the verb in the right place after omdat, dat and als.', 'I can follow an easy news item for children.'];
+    return {
+      title: 'What comes next', nav: 'home', html: `<article class="week"><header><h1>What comes next</h1><p class="goal">Your first six months are step one. The same evening rhythm carries you on for a year, and then for as long as you like.</p></header>
+      <section><div class="levels stages">${stage('Weeks 1 to 26', 'A2', 'Get by: shops, appointments, travel and small talk.')}${stage('Weeks 27 to 52', 'B1', 'Take part: work, school, news and real conversations.')}${stage('Year two', 'B2', 'Feel at home: debate, write well and follow fast speech.')}</div>
+        <p class="prose sub stagenote">The levels are targets at about an hour a day. How fast you get there depends most on how much you speak outside the lessons.</p></section>
+      <section id="ready"><h2>Before you go on after week 26</h2><p class="prose">Tick what is true. With four or five ticks, start the next week. With fewer, first spend two to four weeks repeating the weeks where you had low word scores.</p>
+        <div class="plan todo">${checks.map((t, i) => `<label class="ev"><input type="checkbox" data-check="ready-${i}" ${state.checks[`ready-${i}`] ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></section>
+      ${planned.length ? `<section id="year1"><h2>Year one, second half</h2><p class="prose sub">These topics are planned. The full lessons are added month by month, so that they can follow what you find easy or hard.</p>
+        ${P.PARTS.filter(p => p.to > WEEKS && p.from > 26).map(p => `<h3>${p.name}: ${p.theme}</h3><ul class="road">${planned.filter(r => r[0] >= p.from && r[0] <= p.to).map(([n, t, goal, g1, g2]) =>
+          `<li><b class="n">${n}</b><div><b>${esc(t)}</b><p>${esc(goal)}</p><small>${esc(g1)}<br>${esc(g2)}</small></div><small class="d">${range(n)}</small></li>`).join('')}</ul>`).join('')}</section>` : ''}
+      <section id="year2"><h2>Year two: one theme a month</h2><p class="prose sub">From here you study with real Dutch: books, series, debates and your own work.</p>
+        <ul class="road">${ROAD.year2.map(([t, goal, g], i) => `<li><b class="n">${i + 13}</b><div><b>${esc(t)}</b><p>${esc(goal)}</p><small>${esc(g)}</small></div></li>`).join('')}</ul></section>
+      <section id="exam"><h2>If you want a certificate</h2><p class="prose">The state exam <b>Staatsexamen NT2</b> has two programmes: <b>Programma I</b> is level B1 and <b>Programma II</b> is level B2. Aim for the first around week 52 and the second at the end of year two. <a href="https://duo.nl/particulier/staatsexamen-nt2/hoe-het-staatsexamen-nt2-werkt.jsp" target="_blank" rel="noopener">How the exam works (DUO, in Dutch)</a>.</p></section></article>`,
+    };
   }
 
   /* vocabulary: English to Dutch, three levels */
@@ -400,7 +423,7 @@
     const first = current === null, same = key === current;
     if (!same) {
       stopSpeech();
-      const v = !page ? home() : page === 'week' && week(n) ? weekPage(n) : page === 'sport' && sport(arg) ? sportPage(sport(arg)) : page === 'vocabulary' && (!arg || VOCAB.level(arg)) ? vocabulary(arg || 'basic') : page === 'cards' && arg ? cardsPage(arg) : page === 'reference' ? reference() : page === 'guide' ? guide() : page === 'search' ? search(arg) : notFound();
+      const v = !page ? home() : page === 'week' && week(n) ? weekPage(n) : page === 'sport' && sport(arg) ? sportPage(sport(arg)) : page === 'vocabulary' && (!arg || VOCAB.level(arg)) ? vocabulary(arg || 'basic') : page === 'cards' && arg ? cardsPage(arg) : page === 'reference' ? reference() : page === 'next' ? next() : page === 'guide' ? guide() : page === 'search' ? search(arg) : notFound();
       current = key;
       main.innerHTML = v.html;
       document.title = page ? `${v.title} | Marquez Family - Dutch Learning Journey` : 'Marquez Family - Dutch Learning Journey';

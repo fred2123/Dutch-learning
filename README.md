@@ -15,11 +15,21 @@ To put it online with GitHub Pages: **Settings > Pages > Deploy from a branch**,
 | File | What it holds |
 | --- | --- |
 | `js/course.js` | All lessons, words, exercises and verbs. Edit text here. |
+| `js/course-2.js` | Weeks 27 and later, empty for now. |
+| `js/roadmap.js` | The plan for weeks 27 to 52 and for year two. |
 | `js/sport.js` | The extra sections on playing at a tennis club and football for the kids. |
 | `js/vocab.js` | Extra words for the English to Dutch vocabulary, and the level of each word. |
 | `js/plan.js` | Start date, the seven evenings and the checkpoints. The start date itself is `start` in `course.js`. |
 | `js/app.js` | The pages, audio, word cards and search. |
 | `css/style.css` | How it looks. |
+
+### Add more weeks
+
+1. Pick the next week from `js/roadmap.js`.
+2. Copy a week from `js/course.js` into `js/course-2.js`, give it the next number and write the new content. An optional `"listening"` text sets the Saturday listening task.
+3. Run `node tools/check.js` (needs Node.js). It reports anything missing.
+
+The contents, dates, progress tiles, checkpoints, cards, search and vocabulary list update by themselves.
 
 Progress ticks are saved only in the browser you use. "How it works" has buttons to move them to another device.
 
