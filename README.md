@@ -34,6 +34,8 @@ To put it online with GitHub Pages: **Settings > Pages > Deploy from a branch**,
 2. Copy a week from `js/course.js` into `js/course-2.js`, give it the next number and write the new content. An optional `"listening"` text sets the Saturday listening task.
 3. Run `node tools/check.js` (needs Node.js). It reports anything missing.
 
+`node tools/today.js` prints the lesson for today.
+
 The contents, dates, progress tiles, checkpoints, cards, search and vocabulary list update by themselves.
 
 Everyone has their own profile with progress, first day and lesson time. This is saved in the browser you use. The profile page explains how to connect devices, so that progress syncs through the private repository `dutch-progress`. The key for it is kept only on your devices: never add it to this repository. There are no passwords: anyone using the same browser can open every profile.
