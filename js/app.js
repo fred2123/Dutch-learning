@@ -21,6 +21,7 @@
     return {
       done: flags(d.done), checks: flags(d.checks), slow: d.slow === true,
       score: Object.fromEntries(Object.entries(d.score || {}).filter(x => Number.isFinite(x[1]))),
+      at: Object.fromEntries(Object.entries(d.at || {}).filter(x => Number.isFinite(x[1]))),
       photo: typeof d.photo === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]{1,200000}$/.test(d.photo) ? d.photo : '',
       start: isDate(d.start) ? d.start : C.start, time: isTime(d.time) ? d.time : time || '21:00',
     };
@@ -31,14 +32,71 @@
   // Before there were profiles, all progress belonged to the first person.
   if (read(KEY) && !read(`${KEY}:${PEOPLE[0].id}`)) write(`${KEY}:${PEOPLE[0].id}`, JSON.stringify(clean(read(KEY))));
 
-  let me = null, state = clean();
+  const copy = s => JSON.parse(JSON.stringify(s));
+  let me = null, state = clean(), saved = clean();
   function choose(id) {
-    me = person(id); state = load(id);
+    me = person(id); state = load(id); saved = copy(state);
     P.setStart(state.start); write(WHO, JSON.stringify(id)); showMe();
   }
   function save() {
+    SYNC.stamp(state, saved); saved = copy(state); SYNC.later(me.id);
     if (!write(`${KEY}:${me.id}`, JSON.stringify(state))) toast('Your browser is blocking storage, so progress will not be kept.');
   }
+  /* the same progress on every device, see sync.js */
+  const SYNC = window.SYNC, ALL = PEOPLE.map(p => p.id);
+  const syncText = s => s.state === 'busy' ? 'Syncing…' : s.state === 'error' ? s.message : s.state === 'ok' ? `Up to date at ${s.when.toTimeString().slice(0, 5)}.` : 'Connected.';
+  SYNC.init({
+    get: id => me && id === me.id ? state : load(id),
+    blank: id => clean(null, person(id).time),
+    clean: (d, id) => clean(d, person(id).time),
+    show(s) { const el = $('#syncstat'); if (el) el.textContent = syncText(s); else if (s.state === 'error' && s.code) toast(s.message); },
+    set(id, s) {
+      write(`${KEY}:${id}`, JSON.stringify(s));
+      const mine = me && id === me.id;
+      if (mine) { state = s; saved = copy(s); P.setStart(s.start); }
+      // Redraw pages that show progress. Elsewhere only the ticks change, so nobody loses what they are typing.
+      const list = !me || current === 'people', typing = document.activeElement && document.activeElement.matches('input:not([type=checkbox])');
+      if ((list || (mine && ['', 'course', 'kids'].includes(current))) && !typing) { const y = scrollY; current = null; route(); scrollTo(0, y); }
+      else if (mine) {
+        $$('[data-done]').forEach(x => { x.checked = !!s.done[x.dataset.done]; });
+        $$('[data-check]').forEach(x => { x.checked = !!s.checks[x.dataset.check]; });
+        $$('[data-slow]').forEach(x => { x.checked = s.slow; });
+      }
+    },
+  });
+  const syncNow = () => { if (document.visibilityState === 'visible') SYNC.sync(ALL); else if (me) SYNC.sync([me.id]); };
+  document.addEventListener('visibilitychange', syncNow);
+  window.addEventListener('online', syncNow);
+  async function connect(k) {
+    await SYNC.connect(k, ALL);
+    current = null; route(); toast('Connected. Progress now syncs on this device.');
+  }
+  function syncSection() {
+    const make = `https://github.com/settings/personal-access-tokens/new?name=Dutch+progress&description=Saves+our+Dutch+course+progress&target_name=${SYNC.REPO.split('/')[0]}&expires_in=none&contents=write`;
+    const repo = `https://github.com/new?name=${SYNC.REPO.split('/')[1]}&visibility=private&description=Progress+of+our+Dutch+course`;
+    return `<section id="sync"><h2>All your devices</h2>${SYNC.on() ? `<p class="prose">This device is connected. Everyone’s ticks, stars and scores sync by themselves. <b id="syncstat" role="status">${esc(syncText(SYNC.status()))}</b></p>
+        <p class="acts left"><button class="btn" id="pair">Connect another device</button><button class="btn quiet" id="syncnow">Sync now</button><button class="btn quiet" id="unsync">Disconnect this device</button></p><div id="pairbox"></div>`
+      : `<p class="prose">Connect each phone, tablet and computer once. After that, everyone’s progress is the same everywhere. If one of your devices is already connected, choose <b>Connect another device</b> there and scan the code with this one.</p>
+        <details class="ans"><summary>Set up the first device (once, about five minutes)</summary><ol class="prose habits"><li><a href="${esc(repo)}" target="_blank" rel="noopener">Make the private storage on GitHub</a>. Everything is filled in. Check that it says <b>Private</b>, then press <b>Create repository</b>.</li><li><a href="${esc(make)}" target="_blank" rel="noopener">Make the key</a>. Under <b>Repository access</b>, choose <b>Only select repositories</b> and pick <b>dutch-progress</b>. Then press <b>Generate token</b>.</li><li>Copy the key and paste it here. Don’t send it to anyone.</li></ol>
+        <form id="keyform"><label for="key">Key</label><div class="row"><input id="key" type="password" autocomplete="off" spellcheck="false"><button class="btn">Connect</button></div><p class="fb" id="keyfb" role="status"></p></form></details>`}</section>`;
+  }
+  function syncEvents() {
+    const on = (id, f) => { if ($(id)) $(id).onclick = f; };
+    if ($('#keyform')) $('#keyform').onsubmit = async e => {
+      e.preventDefault();
+      const b = $('#keyform button'); b.disabled = true; $('#keyfb').textContent = 'Connecting…';
+      const k = $('#key').value; $('#key').blur();
+      try { await connect(k); } catch (err) { const fb = $('#keyfb'); if (fb) { fb.textContent = err.message; b.disabled = false; } else toast(err.message); }
+    };
+    on('#syncnow', () => SYNC.sync(ALL));
+    on('#unsync', () => { SYNC.disconnect(); const y = scrollY; current = null; route(); scrollTo(0, y); toast('Disconnected. Progress stays on this device.'); });
+    on('#pair', () => {
+      const q = qrcode(0, 'M'); q.addData(SYNC.link()); q.make();
+      $('#pairbox').innerHTML = `<div class="pair">${q.createSvgTag({ cellSize: 4, margin: 16, scalable: true, title: 'Code to connect a device' })}<div><p>Open the camera on the other phone or tablet and point it at this code. Then tap the link.</p><p class="sub">Only use it on your own devices. Anyone with this code can see and change your progress.</p><p class="acts left"><button class="btn quiet" id="paircopy">Copy the link instead</button></p></div></div>`;
+      $('#paircopy').onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(SYNC.link()) : Promise.reject()).then(() => toast('Copied. Open it on your other device.'), () => toast('Copying is blocked here. Scan the code instead.'));
+    });
+  }
+
   const photoOf = p => (me && p.id === me.id ? state : load(p.id)).photo || p.photo || '';
   const avatar = p => `<span class="av" style="background:${p.colour}" aria-hidden="true">${photoOf(p) ? `<img src="${photoOf(p)}" alt="">` : esc(p.name[0])}</span>`;
   function showMe() {
@@ -448,7 +506,7 @@
       <section><h2>Five habits that matter most</h2><ol class="prose habits"><li><b>Say everything aloud.</b> Reading silently does not teach your mouth to speak.</li><li><b>Learn every noun with de or het.</b> “het huis”, never just “huis”.</li><li><b>Use the word cards.</b> English first, then say the Dutch before you look.</li><li><b>Record yourself every Sunday.</b> Keep the files. They are your best proof of progress.</li><li><b>Never miss twice.</b> If you skip an evening, do 15 minutes of words the next day and carry on with the plan.</li></ol></section>
       <section><h2>Audio</h2><p class="prose">The speaker buttons use the Dutch voice on your own phone or computer. If you hear an English accent or nothing at all, add Dutch in the text-to-speech or spoken content settings of your device, then reload the page.</p><p>${say('Goedenavond! Welkom bij de les.')} <b lang="nl">Goedenavond! Welkom bij de les.</b></p></section>
       <section><h2>Someone to talk to</h2><p class="prose">From week 3, try to speak with a person once a week: a colleague, a neighbour, a taalcafé or an online tutor. You can also practise with Claude. Try: <i>“Speak simple A1 Dutch with me about ordering in a café. Correct my mistakes after each answer.”</i></p></section>
-      <section><h2>Your progress</h2><p class="prose">Each person has their own ticks, scores, first day and lesson time. <a href="#/people">Change person, or move your progress to another device</a>.</p></section></article>`,
+      <section><h2>Your progress</h2><p class="prose">Each person has their own ticks, scores, first day and lesson time. <a href="#/people">Change person, or sync your devices</a>.</p></section></article>`,
     };
   }
 
@@ -467,7 +525,8 @@
           <div class="fields"><label>First day<input type="date" id="start" value="${state.start}" required></label><label>Lesson time<input type="time" id="time" value="${state.time}" required></label></div>`}
           <h3 class="ph">Profile photo</h3><p class="prose sub">A photo you add here stays in this browser. It isn’t put on the public website.</p>
           <p class="acts left"><label class="btn quiet file">${photoOf(me) ? 'Change photo' : 'Add photo'}<input type="file" id="photo" accept="image/*"></label>${state.photo ? '<button class="btn quiet" id="nophoto">Remove photo</button>' : ''}</p></section>
-        <section id="move"><h2>Use another device</h2><p class="prose">Progress is saved only in this browser. To continue on your phone or another computer, save a copy here, send the file to yourself, and load it there.</p>
+        ${syncSection()}
+        <section id="move"><h2>Keep a copy yourself</h2><p class="prose">You can also save your progress as a file and load it again later, here or on another device.</p>
           <p class="acts left"><button class="btn quiet" id="exp">Save ${esc(me.name)}’s progress</button><label class="btn quiet file">Load a saved copy<input type="file" id="imp" accept="application/json,.json"></label></p></section>` : ''}</article>`,
       after() {
         $$('[data-person]').forEach(b => b.onclick = () => {
@@ -475,6 +534,7 @@
           if (/^#\/people/.test(location.hash)) location.hash = '#/'; else route();
         });
         if (!me) return;
+        syncEvents();
         if (!me.kid) $('#start').onchange = e => { if (isDate(e.target.value)) { state.start = e.target.value; P.setStart(state.start); save(); toast(`Saved. Your first lesson is ${P.dateOf(1, 0).weekday} ${P.dateOf(1, 0).text}.`); } };
         if (!me.kid) $('#time').onchange = e => { if (isTime(e.target.value)) { state.time = e.target.value; save(); toast(`Saved. Your lesson time is ${state.time}.`); } };
         const redraw = () => { save(); showMe(); const y = scrollY; current = null; route(); scrollTo(0, y); };
@@ -504,7 +564,7 @@
             if (!d || typeof d.done !== 'object' || d.done === null) throw 0;
             const id = person(d.person) ? d.person : me.id; // a file always goes to the person it was saved for
             if (!write(`${KEY}:${id}`, JSON.stringify(clean(d)))) throw 0;
-            choose(id); current = null; route(); toast(`Progress loaded for ${me.name}.`);
+            choose(id); SYNC.later(id); current = null; route(); toast(`Progress loaded for ${me.name}.`);
           } catch (e) { toast('That file could not be loaded. Nothing was changed.'); }
           ev.target.value = '';
         };
@@ -563,6 +623,12 @@
   /* ---------- routing ---------- */
   let current = null;
   function route() {
+    // A scanned code opens #/connect/<key>. Take the key out of the address at once.
+    const link = location.hash.match(/^#\/connect\/(\w+)$/);
+    if (link) {
+      history.replaceState(null, '', '#/people');
+      toast('Connecting…'); connect(link[1]).catch(e => toast(e.message));
+    }
     const raw = location.hash.replace(/^#\/?/, '');
     let [page, arg, section] = raw.split('/');
     try { arg = arg && decodeURIComponent(arg); } catch (e) { arg = ''; }
@@ -646,4 +712,5 @@
   const last = read(WHO);
   if (person(last)) choose(last);
   route();
+  SYNC.sync(ALL);
 })();
