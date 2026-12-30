@@ -44,6 +44,7 @@
     const a = $('#me');
     a.hidden = !me;
     if (me) { a.innerHTML = `${avatar(me)}<span>${esc(me.name)}</span>`; a.setAttribute('aria-label', `${me.name}: change person or settings`); }
+    document.body.classList.toggle('kid', !!(me && me.kid));
   }
   let toastTimer;
   function toast(msg) {
@@ -69,7 +70,7 @@
       if (i >= lines.length) return;
       const u = new SpeechSynthesisUtterance(spoken(lines[i]));
       u.lang = 'nl-NL'; if (voice) u.voice = voice;
-      u.rate = state.slow ? 0.65 : 0.9;
+      u.rate = state.slow ? 0.65 : me && me.kid ? 0.75 : 0.9;
       u.onend = () => next(i + 1);
       u.onerror = () => { if (id === playId && onLine) onLine(-1); };
       synth.speak(u);
@@ -275,6 +276,80 @@
     draw();
   }
 
+  /* ---------- picture course for children ---------- */
+  const KIDS = window.KIDS;
+  const stars = (s, n) => Math.min(3, Math.max(0, s.score[`kids-${n}`] || 0));
+  const starRow = n => `<span class="stars" role="img" aria-label="${n} of 3 stars">${'★'.repeat(n)}<i>${'★'.repeat(3 - n)}</i></span>`;
+  const named = t => t.replace('{name}', me.name);
+  const kidsNext = s => KIDS.find(k => !stars(s, k.n));
+  function kidsHome() {
+    const nx = kidsNext(state) || KIDS[0], total = KIDS.reduce((n, k) => n + stars(state, k.n), 0), played = KIDS.filter(k => stars(state, k.n)).length;
+    return {
+      title: 'Picture lessons', nav: 'home', html: `<article class="kids"><header><h1><span lang="nl">Hallo ${esc(me.name)}!</span></h1><p class="goal">You have ${total} ${total === 1 ? 'star' : 'stars'}.</p></header>
+        <a class="knext" href="#/kids/${nx.n}"><span class="pic" aria-hidden="true">${nx.pic}</span><span><small>${played ? 'Next' : 'Start here'}</small><b lang="nl">${esc(nx.title)}</b><span>${esc(nx.en)}</span></span></a>
+        ${played > 1 ? '<p class="acts left"><a class="btn" href="#/kids/mix">Play with all my words</a></p>' : ''}
+        <h2>All topics</h2>
+        <div class="ktopics">${KIDS.map(k => `<a href="#/kids/${k.n}"><span class="pic" aria-hidden="true">${k.pic}</span><b lang="nl">${esc(k.title)}</b><small>${esc(k.en)}</small>${starRow(stars(state, k.n))}</a>`).join('')}</div>
+        <section class="parents"><h2>For parents</h2><p class="prose">Do one topic a week, about ten minutes a day. Tap the pictures, listen and say each word aloud together, then play the game. Playing a topic again on another day helps more than doing a new one. If the sound is English or silent, add Dutch in the text-to-speech settings of your device. The <a href="#/course">full course</a> is there for later.</p></section></article>`,
+    };
+  }
+  function kidsTopic(k) {
+    return {
+      title: `${k.title} (${k.en})`, nav: 'home', html: `<article class="kids"><header><p class="when"><a href="#/kids">All topics</a></p><h1 lang="nl">${esc(k.title)}</h1><p class="goal">${esc(k.en)}</p>${starRow(stars(state, k.n))}</header>
+        <h2>Tap, listen and say it</h2>
+        <div class="kpics">${k.words.map(([pic, a, b]) => `<button data-say="${esc(a)}"><span class="pic" aria-hidden="true">${pic}</span><b lang="nl">${esc(a)}</b><small>${esc(b)}</small></button>`).join('')}</div>
+        <p class="acts"><a class="btn kplay" href="#/kids/${k.n}/play">Play the game</a></p>
+        <h2>Say it like this</h2>${examples(k.say.map(([a, b]) => [named(a), named(b)]))}
+        <h2>Do it for real</h2><p class="ktodo">${esc(k.todo)}</p>
+        <nav class="prevnext" aria-label="Topics">${KIDS[k.n - 2] ? `<a href="#/kids/${k.n - 1}"><small>Before</small>${esc(KIDS[k.n - 2].title)}</a>` : '<span></span>'}${KIDS[k.n] ? `<a href="#/kids/${k.n + 1}"><small>Next</small>${esc(KIDS[k.n].title)}</a>` : ''}</nav></article>`,
+    };
+  }
+  // Eight or ten rounds: hear a word and find the picture, then see a picture and find the word.
+  function kidsGame(k) {
+    const pool = k ? k.words : KIDS.filter(x => stars(state, x.n)).flatMap(x => x.words);
+    if (!pool.length) return kidsHome();
+    return {
+      title: 'Game', nav: 'home', html: `<article class="kids"><p class="when"><a href="#/kids${k ? `/${k.n}` : ''}">${k ? esc(k.title) : 'All topics'}</a></p><h1>Game</h1><div id="game"></div></article>`,
+      after() {
+        const box = $('#game'), words = [...pool]; shuffle(words);
+        const rounds = words.slice(0, 10);
+        let i = 0, right = 0;
+        const end = () => {
+          const got = right >= rounds.length - 1 ? 3 : right >= rounds.length / 2 ? 2 : 1;
+          if (k && got > stars(state, k.n)) { state.score[`kids-${k.n}`] = got; save(); }
+          box.innerHTML = `<div class="card">${starRow(got)}<p class="big" lang="nl">${got === 3 ? 'Super!' : 'Goed gedaan!'}</p><p>${right} of ${rounds.length} right the first time.</p></div><p class="acts"><button class="btn quiet" id="again">Play again</button><a class="btn" href="#/kids">All topics</a></p>`;
+          $('#again').onclick = () => { current = null; route(); }; $('#again').focus();
+          speak([got === 3 ? 'Super!' : 'Goed gedaan!']);
+        };
+        const round = () => {
+          if (!box.isConnected) return;
+          if (i >= rounds.length) return end();
+          const w = rounds[i], findPic = i < rounds.length / 2;
+          // No second answer with the same picture or the same word.
+          const others = pool.filter(o => o[0] !== w[0] && o[1] !== w[1]); shuffle(others);
+          const seen = [w];
+          others.forEach(o => { if (seen.length < (findPic ? 4 : 3) && !seen.some(s => s[0] === o[0] || s[1] === o[1])) seen.push(o); });
+          shuffle(seen);
+          let clean1 = true, busy = false;
+          box.innerHTML = `<p class="sub">${i + 1} of ${rounds.length}</p><div class="kask">${findPic ? `${say(w[1])}<b lang="nl">${esc(w[1])}</b>` : `<span class="pic" role="img" aria-label="${esc(w[2])}">${w[0]}</span>`}</div><p class="kq" id="kq" tabindex="-1">${findPic ? 'Which picture is it?' : 'Which word is it?'}</p>
+            <div class="${findPic ? 'kpics four' : 'kwords'}">${seen.map((o, j) => `<button data-pick="${j}">${findPic ? `<span class="pic" role="img" aria-label="${esc(o[2])}">${o[0]}</span>` : `<b lang="nl">${esc(o[1])}</b>`}</button>`).join('')}</div><p class="kfb" role="status"></p>`;
+          $$('[data-pick]', box).forEach(b => b.onclick = () => {
+            if (busy) return;
+            const o = seen[b.dataset.pick];
+            if (o !== w) { clean1 = false; b.disabled = true; $('.kfb', box).textContent = 'Not that one. Try again!'; speak([w[1]]); $('#kq').focus({ preventScroll: true }); return; }
+            busy = true; if (clean1) right++;
+            b.classList.add('yes'); $('.kfb', box).innerHTML = `<span lang="nl">Goed zo!</span> ${esc(w[1])} = ${esc(w[2])}`;
+            speak([w[1]]); i++; setTimeout(round, 1600);
+          });
+          $('#kq').focus({ preventScroll: true });
+          if (findPic) speak([w[1]]);
+        };
+        round();
+      },
+    };
+  }
+  const kids = (arg, section) => arg === 'mix' ? kidsGame(null) : !arg ? kidsHome() : !KIDS[arg - 1] ? notFound() : section === 'play' ? kidsGame(KIDS[arg - 1]) : kidsTopic(KIDS[arg - 1]);
+
   /* what comes after the written weeks */
   function next() {
     const planned = ROAD.year1.filter(r => r[0] > WEEKS);
@@ -382,13 +457,14 @@
     const row = p => {
       const s = me && p.id === me.id ? state : load(p.id), t = P.today(s.start), n = Object.keys(s.done).length;
       const where = t.before ? 'Not started yet' : t.after ? 'Finished all weeks' : `Week ${t.week}: ${esc(week(t.week).title)}`;
-      return `<button class="who-card" data-person="${p.id}" ${me === p ? 'aria-current="true"' : ''}>${avatar(p)}<b>${esc(p.name)}</b><span>${where}</span><small>${n} of ${WEEKS * 7} lessons done</small></button>`;
+      const nx = kidsNext(s), stat = p.kid ? [nx ? `Next: ${esc(nx.title)}` : 'All topics played', `${KIDS.filter(k => stars(s, k.n)).length} of ${KIDS.length} topics played`] : [where, `${n} of ${WEEKS * 7} lessons done`];
+      return `<button class="who-card" data-person="${p.id}" ${me === p ? 'aria-current="true"' : ''}>${avatar(p)}<b>${esc(p.name)}</b><span>${stat[0]}</span><small>${stat[1]}</small></button>`;
     };
     return {
       title: 'Who is studying?', nav: '', html: `<article class="week"><header><h1>Who is studying?</h1><p class="goal">Choose your name. Everyone has their own lessons, ticks and word scores.</p></header>
         <section><div class="people">${PEOPLE.map(row).join('')}</div></section>
-        ${me ? `<section id="plan"><h2>${esc(me.name)}’s plan</h2><p class="prose">Set the day of your first lesson and the time you like to study. Your ticks stay where they are.</p>
-          <div class="fields"><label>First day<input type="date" id="start" value="${state.start}" required></label><label>Lesson time<input type="time" id="time" value="${state.time}" required></label></div>
+        ${me ? `<section id="plan"><h2>${esc(me.name)}’s ${me.kid ? 'profile' : 'plan'}</h2>${me.kid ? '' : `<p class="prose">Set the day of your first lesson and the time you like to study. Your ticks stay where they are.</p>
+          <div class="fields"><label>First day<input type="date" id="start" value="${state.start}" required></label><label>Lesson time<input type="time" id="time" value="${state.time}" required></label></div>`}
           <h3 class="ph">Profile photo</h3><p class="prose sub">A photo you add here stays in this browser. It isn’t put on the public website.</p>
           <p class="acts left"><label class="btn quiet file">${photoOf(me) ? 'Change photo' : 'Add photo'}<input type="file" id="photo" accept="image/*"></label>${state.photo ? '<button class="btn quiet" id="nophoto">Remove photo</button>' : ''}</p></section>
         <section id="move"><h2>Use another device</h2><p class="prose">Progress is saved only in this browser. To continue on your phone or another computer, save a copy here, send the file to yourself, and load it there.</p>
@@ -399,8 +475,8 @@
           if (/^#\/people/.test(location.hash)) location.hash = '#/'; else route();
         });
         if (!me) return;
-        $('#start').onchange = e => { if (isDate(e.target.value)) { state.start = e.target.value; P.setStart(state.start); save(); toast(`Saved. Your first lesson is ${P.dateOf(1, 0).weekday} ${P.dateOf(1, 0).text}.`); } };
-        $('#time').onchange = e => { if (isTime(e.target.value)) { state.time = e.target.value; save(); toast(`Saved. Your lesson time is ${state.time}.`); } };
+        if (!me.kid) $('#start').onchange = e => { if (isDate(e.target.value)) { state.start = e.target.value; P.setStart(state.start); save(); toast(`Saved. Your first lesson is ${P.dateOf(1, 0).weekday} ${P.dateOf(1, 0).text}.`); } };
+        if (!me.kid) $('#time').onchange = e => { if (isTime(e.target.value)) { state.time = e.target.value; save(); toast(`Saved. Your lesson time is ${state.time}.`); } };
         const redraw = () => { save(); showMe(); const y = scrollY; current = null; route(); scrollTo(0, y); };
         $('#photo').onchange = async e => {
           const f = e.target.files[0]; if (!f) return;
@@ -496,7 +572,7 @@
     const first = current === null, same = key === current;
     if (!same) {
       stopSpeech();
-      const v = !me || page === 'people' ? people() : !page ? home() : page === 'week' && week(n) ? weekPage(n) : page === 'sport' && sport(arg) ? sportPage(sport(arg)) : page === 'vocabulary' && (!arg || VOCAB.level(arg)) ? vocabulary(arg || 'basic') : page === 'cards' && arg ? cardsPage(arg) : page === 'reference' ? reference() : page === 'next' ? next() : page === 'guide' ? guide() : page === 'search' ? search(arg) : notFound();
+      const v = !me || page === 'people' ? people() : page === 'kids' || (!page && me.kid) ? kids(arg, section) : !page || page === 'course' ? home() : page === 'week' && week(n) ? weekPage(n) : page === 'sport' && sport(arg) ? sportPage(sport(arg)) : page === 'vocabulary' && (!arg || VOCAB.level(arg)) ? vocabulary(arg || 'basic') : page === 'cards' && arg ? cardsPage(arg) : page === 'reference' ? reference() : page === 'next' ? next() : page === 'guide' ? guide() : page === 'search' ? search(arg) : notFound();
       current = key;
       document.body.classList.toggle('choosing', !me);
       main.innerHTML = v.html;
@@ -548,7 +624,7 @@
     const t = e.target;
     if (t.dataset.done) {
       state.done[t.dataset.done] = t.checked; save();
-      if (!location.hash.replace(/^#\/?/, '')) { const y = scrollY; current = null; route(); scrollTo(0, y); const c = $(`[data-done="${t.dataset.done}"]`); if (c) c.focus({ preventScroll: true }); }
+      if (/^(#\/?|#\/course)?$/.test(location.hash)) { const y = scrollY; current = null; route(); scrollTo(0, y); const c = $(`[data-done="${t.dataset.done}"]`); if (c) c.focus({ preventScroll: true }); }
     }
     if (t.dataset.check) { state.checks[t.dataset.check] = t.checked; save(); }
     if (t.hasAttribute('data-slow')) { state.slow = t.checked; save(); $$('[data-slow]').forEach(x => { x.checked = t.checked; }); }

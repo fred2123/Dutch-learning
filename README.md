@@ -19,7 +19,8 @@ To put it online with GitHub Pages: **Settings > Pages > Deploy from a branch**,
 | `js/roadmap.js` | The plan for weeks 27 to 52 and for year two. |
 | `js/sport.js` | The extra sections on playing at a tennis club and football for the kids. |
 | `js/vocab.js` | Extra words for the English to Dutch vocabulary, and the level of each word. |
-| `js/people.js` | The profiles. |
+| `js/kids.js` | The picture course for children: words, sentences and things to do. |
+| `js/people.js` | The profiles. `kid: true` opens the picture course. |
 | `js/plan.js` | Start date, the seven evenings and the checkpoints. The start date itself is `start` in `course.js`. |
 | `js/app.js` | The pages, audio, word cards and search. |
 | `css/style.css` | How it looks. |
