@@ -2,7 +2,7 @@
 // To add someone, add a line with a new id. A photo named here is in img/ and public. Photos
 // added on the profile page replace it and stay on that device. Without a photo, the avatar shows the first letter on this colour.
 window.PEOPLE = [
-  { id: 'fred', name: 'Fred', colour: '#0071e3' },
+  { id: 'fred', name: 'Fred', colour: '#0071e3', photo: 'img/fred.jpg' },
   { id: 'eve', name: 'Eve', colour: '#b8428f', photo: 'img/eve.jpg' },
   { id: 'hannah', name: 'Hannah', colour: '#16806a' },
 ];
