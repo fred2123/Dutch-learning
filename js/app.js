@@ -20,6 +20,7 @@
     return {
       done: flags(d.done), checks: flags(d.checks), slow: d.slow === true,
       score: Object.fromEntries(Object.entries(d.score || {}).filter(x => Number.isFinite(x[1]))),
+      photo: typeof d.photo === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]{1,200000}$/.test(d.photo) ? d.photo : '',
       start: isDate(d.start) ? d.start : C.start, time: isTime(d.time) ? d.time : '21:00',
     };
   }
@@ -37,7 +38,8 @@
   function save() {
     if (!write(`${KEY}:${me.id}`, JSON.stringify(state))) toast('Your browser is blocking storage, so progress will not be kept.');
   }
-  const avatar = p => `<span class="av" style="background:${p.colour}" aria-hidden="true">${esc(p.name[0])}</span>`;
+  const photoOf = p => (me && p.id === me.id ? state : load(p.id)).photo;
+  const avatar = p => `<span class="av" style="background:${p.colour}" aria-hidden="true">${photoOf(p) ? `<img src="${photoOf(p)}" alt="">` : esc(p.name[0])}</span>`;
   function showMe() {
     const a = $('#me');
     a.hidden = !me;
@@ -386,7 +388,9 @@
       title: 'Who is studying?', nav: '', html: `<article class="week"><header><h1>Who is studying?</h1><p class="goal">Choose your name. Everyone has their own lessons, ticks and word scores.</p></header>
         <section><div class="people">${PEOPLE.map(row).join('')}</div></section>
         ${me ? `<section id="plan"><h2>${esc(me.name)}’s plan</h2><p class="prose">Set the day of your first lesson and the time you like to study. Your ticks stay where they are.</p>
-          <div class="fields"><label>First day<input type="date" id="start" value="${state.start}" required></label><label>Lesson time<input type="time" id="time" value="${state.time}" required></label></div></section>
+          <div class="fields"><label>First day<input type="date" id="start" value="${state.start}" required></label><label>Lesson time<input type="time" id="time" value="${state.time}" required></label></div>
+          <h3 class="ph">Profile photo</h3><p class="prose sub">The photo stays in this browser. It is never put on the public website.</p>
+          <p class="acts left"><label class="btn quiet file">${state.photo ? 'Change photo' : 'Add photo'}<input type="file" id="photo" accept="image/*"></label>${state.photo ? '<button class="btn quiet" id="nophoto">Remove photo</button>' : ''}</p></section>
         <section id="move"><h2>Use another device</h2><p class="prose">Progress is saved only in this browser. To continue on your phone or another computer, save a copy here, send the file to yourself, and load it there.</p>
           <p class="acts left"><button class="btn quiet" id="exp">Save ${esc(me.name)}’s progress</button><label class="btn quiet file">Load a saved copy<input type="file" id="imp" accept="application/json,.json"></label></p></section>` : ''}</article>`,
       after() {
@@ -397,6 +401,21 @@
         if (!me) return;
         $('#start').onchange = e => { if (isDate(e.target.value)) { state.start = e.target.value; P.setStart(state.start); save(); toast(`Saved. Your first lesson is ${P.dateOf(1, 0).weekday} ${P.dateOf(1, 0).text}.`); } };
         $('#time').onchange = e => { if (isTime(e.target.value)) { state.time = e.target.value; save(); toast(`Saved. Your lesson time is ${state.time}.`); } };
+        const redraw = () => { save(); showMe(); const y = scrollY; current = null; route(); scrollTo(0, y); };
+        $('#photo').onchange = async e => {
+          const f = e.target.files[0]; if (!f) return;
+          const url = URL.createObjectURL(f);
+          try {
+            const img = new Image(); img.src = url; await img.decode();
+            // Square crop from the middle, a little towards the top, where faces usually are.
+            const side = Math.min(img.naturalWidth, img.naturalHeight), c = document.createElement('canvas');
+            c.width = c.height = 256;
+            c.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 3, side, side, 0, 0, 256, 256);
+            state.photo = c.toDataURL('image/jpeg', 0.85); redraw(); toast('Photo saved on this device.');
+          } catch (err) { toast('That photo could not be opened. Try a JPG or PNG file.'); }
+          URL.revokeObjectURL(url);
+        };
+        if ($('#nophoto')) $('#nophoto').onclick = () => { state.photo = ''; redraw(); toast('Photo removed.'); };
         $('#exp').onclick = () => {
           const a = document.createElement('a');
           a.href = URL.createObjectURL(new Blob([JSON.stringify({ person: me.id, ...state })], { type: 'application/json' }));
