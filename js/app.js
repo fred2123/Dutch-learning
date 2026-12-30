@@ -1,0 +1,375 @@
+(function () {
+  const C = window.COURSE, P = window.PLAN;
+  const main = document.getElementById('main');
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const week = n => C.weeks[n - 1];
+
+  /* ---------- progress, kept in this browser ---------- */
+  const KEY = 'dutch-progress';
+  let state = { done: {}, score: {}, checks: {}, slow: false };
+  try { state = { ...state, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) { /* storage blocked */ }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); }
+    catch (e) { toast('Your browser is blocking storage, so progress will not be kept.'); }
+  }
+  let toastTimer;
+  function toast(msg) {
+    const t = $('#toast'); t.textContent = msg; t.classList.add('on');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 5000);
+  }
+
+  /* ---------- speech ---------- */
+  const synth = window.speechSynthesis;
+  let voices = [], playId = 0;
+  const loadVoices = () => { voices = synth.getVoices().filter(v => /^nl/i.test(v.lang)); };
+  if (synth) { loadVoices(); synth.addEventListener && synth.addEventListener('voiceschanged', loadVoices); }
+  const spoken = s => s.replace(/^\d\. /, '').replace(/\([^)]*\)/g, '').replace(/\.\.\.,?/g, ' ').replace(/\s*[→\/]\s*/g, ', ').trim();
+  function speak(lines, onLine) {
+    if (!synth) { toast('This browser cannot read text aloud. Try Chrome, Edge or Safari.'); return; }
+    synth.cancel();
+    const id = ++playId;
+    if (synth.getVoices().length && !voices.length) toast('No Dutch voice found on this device. Add Dutch in its text-to-speech settings to hear the right sounds.');
+    const voice = voices.find(v => /nl[-_]NL/i.test(v.lang)) || voices[0];
+    const next = i => {
+      if (id !== playId) return;
+      if (onLine) onLine(i < lines.length ? i : -1);
+      if (i >= lines.length) return;
+      const u = new SpeechSynthesisUtterance(spoken(lines[i]));
+      u.lang = 'nl-NL'; if (voice) u.voice = voice;
+      u.rate = state.slow ? 0.65 : 0.9;
+      u.onend = () => next(i + 1);
+      u.onerror = () => { if (id === playId && onLine) onLine(-1); };
+      synth.speak(u);
+    };
+    next(0);
+  }
+  function stopSpeech() { playId++; if (synth) synth.cancel(); }
+
+  const ICON = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7.5v5h3l4 3.5v-12l-4 3.5z" fill="currentColor"/><path d="M12.8 7.2a4 4 0 0 1 0 5.6M15 5a7 7 0 0 1 0 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+  const say = t => `<button class="say" data-say="${esc(t)}" aria-label="Listen: ${esc(t)}">${ICON}</button>`;
+  const nl = t => `<span lang="nl">${esc(t)}</span>`;
+  const slowToggle = () => `<label class="tog"><input type="checkbox" data-slow ${state.slow ? 'checked' : ''}> Slow audio</label>`;
+  const hideToggles = () => `<label class="tog"><input type="checkbox" data-hide="nl"> Hide Dutch</label><label class="tog"><input type="checkbox" data-hide="en"> Hide English</label>`;
+
+  /* ---------- small pieces ---------- */
+  const doneCount = n => Array.from({ length: 7 }, (_, i) => state.done[`${n}-${i}`]).filter(Boolean).length;
+  function tiles(n) {
+    const t = P.today();
+    return `<span class="tiles" role="img" aria-label="${doneCount(n)} of 7 evenings done">` + Array.from({ length: 7 }, (_, i) =>
+      `<i class="${state.done[`${n}-${i}`] ? 'on' : ''}${!t.before && !t.after && t.week === n && t.day === i ? ' now' : ''}"></i>`).join('') + '</span>';
+  }
+  const range = n => { const a = P.dateOf(n, 0), b = P.dateOf(n, 6); return `${a.text} to ${b.text}`; };
+  const stepList = steps => `<ol class="steps">${steps.map(([m, h]) => `<li><b>${m} min</b><span>${h}</span></li>`).join('')}</ol>`;
+  const table = (rows, head, cls = '') => `<div class="scroll"><table class="${cls}">${head ? `<thead><tr>${head.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead>` : ''}<tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+
+  /* ---------- pages ---------- */
+  function home() {
+    const t = P.today();
+    let card;
+    if (t.after) card = `<h2>You reached the end of the plan</h2><p>Every topic stays here to review. Repeat the weeks with empty tiles first.</p>`;
+    else {
+      const wk = t.before ? 1 : t.week, day = t.before ? 0 : t.day, d = P.dateOf(wk, day);
+      const ev = P.evenings(week(wk))[day], k = `${wk}-${day}`;
+      card = `<p class="when">${t.before ? 'First lesson' : 'Tonight at 21:00'}, ${d.weekday} ${d.text}</p>
+        <h2>${ev.focus}</h2><p class="sub">Week ${wk}: <a href="#/week/${wk}">${esc(week(wk).title)}</a></p>
+        ${stepList(ev.steps)}
+        <label class="done"><input type="checkbox" data-done="${k}" ${state.done[k] ? 'checked' : ''}> I did this lesson</label>`;
+    }
+    const total = Object.values(state.done).filter(Boolean).length;
+    return {
+      title: 'Contents', nav: 'home', html: `
+      <div class="home">
+        <section class="tonight" aria-label="Lesson for today">${card}</section>
+        <section class="toc">
+          <h1>Contents</h1>
+          <p class="sub">26 weeks, one topic each. Each tile is one evening. <span id="total">${total} of 182</span> done.</p>
+          ${P.PARTS.map(p => `<h2>${p.name}: ${p.theme}</h2><ul>${C.weeks.slice(p.from - 1, p.to).map(w => `
+            <li class="${!t.before && !t.after && t.week === w.n ? 'current' : ''}"><a href="#/week/${w.n}"><span class="n">${w.n}</span>
+              <span class="t"><b>${esc(w.title)}</b><small>${esc(w.grammar[0].title)}; ${esc(w.grammar[1].title)}</small></span>
+              <span class="r"><small>${range(w.n)}</small>${tiles(w.n)}</span></a></li>`).join('')}</ul>`).join('')}
+          <h2>Reference</h2>
+          <ul>${REF.map(([id, name, note]) => `<li><a href="#/reference/${id}"><span class="n"></span><span class="t"><b>${name}</b><small>${note}</small></span></a></li>`).join('')}</ul>
+        </section>
+      </div>`,
+    };
+  }
+
+  function weekPage(n) {
+    const w = week(n), t = P.today();
+    const isNow = !t.before && !t.after && t.week === n;
+    const firstOpen = [0, 1, 2, 3, 4, 5, 6].find(i => !state.done[`${n}-${i}`]);
+    const open = isNow ? t.day : (firstOpen === undefined ? -1 : firstOpen);
+    const cp = P.PARTS.findIndex(p => p.to === n);
+    const tabs = [['plan', 'Plan'], ['words', 'Words'], ['grammar-1', 'Grammar'], ['dialogue', 'Dialogue'], ['reading', 'Reading'], ['exercises', 'Exercises'], ['speak-write', 'Speak and write']];
+    if (cp >= 0) tabs.push(['checkpoint', 'Checkpoint']);
+    const ex = [`A. ${w.grammar[0].title}`, `B. ${w.grammar[1].title}`, 'C. Translate into Dutch'];
+    const y = P.dateOf(n, 6).year;
+    return {
+      title: `Week ${n}: ${w.title}`, nav: 'home', html: `
+      <article class="week">
+        <header><p class="when">Week ${n} of 26, ${range(n)} ${y}</p><h1>${esc(w.title)}</h1><p class="goal">${esc(w.goal)}</p></header>
+        <nav class="tabs" aria-label="On this page">${tabs.map(([id, name]) => `<a href="#/week/${n}/${id}">${name}</a>`).join('')}</nav>
+
+        <section id="plan"><h2>Your seven evenings</h2><div class="plan">${P.evenings(w).map((e, i) => {
+          const d = P.dateOf(n, i), k = `${n}-${i}`;
+          return `<div class="ev${isNow && t.day === i ? ' now' : ''}"><input type="checkbox" data-done="${k}" ${state.done[k] ? 'checked' : ''} aria-label="Done: ${d.weekday} ${d.text}, ${e.focus}">
+            <details ${i === open ? 'open' : ''}><summary><b>${d.weekday} ${d.text}</b><span>${e.focus}</span></summary>${stepList(e.steps)}</details></div>`;
+        }).join('')}</div></section>
+
+        <section id="words"><div class="bar"><h2>Words</h2>${hideToggles()}${slowToggle()}<a class="btn" href="#/cards/${n}">Practise with cards</a></div>
+          <div class="sets">${[0, 1, 2].map(s => `<div><h3>Set ${s + 1} <button class="link" data-play="set${s}">Play all</button></h3><ul data-list="set${s}">${w.words.slice(s * 10, s * 10 + 10).map(([a, b]) =>
+            `<li data-line="${esc(a)}">${say(a)}<b class="nl" lang="nl">${esc(a)}</b><span class="en">${esc(b)}</span></li>`).join('')}</ul></div>`).join('')}</div></section>
+
+        ${w.grammar.map((g, i) => `<section id="grammar-${i + 1}"><h2><small>Grammar ${i + 1}</small> ${esc(g.title)}</h2><p class="prose">${g.text}</p>
+          <ul class="examples">${g.examples.map(([a, b]) => `<li>${say(a)}<b lang="nl">${esc(a)}</b><span>${esc(b)}</span></li>`).join('')}</ul></section>`).join('')}
+
+        <section id="dialogue"><div class="bar"><h2>Dialogue</h2>${hideToggles()}${slowToggle()}<button class="btn" data-play="dlg">Play all</button></div>
+          <ul class="dlg" data-list="dlg">${w.dialogue.map(([who, a, b]) => `<li data-line="${esc(a)}">${say(a)}<span class="who">${esc(who)}</span><span class="tx"><b class="nl" lang="nl">${esc(a)}</b><span class="en">${esc(b)}</span></span></li>`).join('')}</ul></section>
+
+        <section id="reading"><div class="bar"><h2>Reading</h2>${slowToggle()}<button class="btn" data-play="read">Listen</button></div>
+          <p class="text" lang="nl" data-list="read" data-line="${esc(w.reading.text)}">${esc(w.reading.text)}</p>
+          <p class="gloss">${w.reading.words.map(([a, b]) => `<span><b lang="nl">${esc(a)}</b> ${esc(b)}</span>`).join('')}</p>
+          <h3>Questions</h3><ol class="qs">${w.reading.questions.map(([q, a]) => `<li>${nl(q)}<details class="ans"><summary>Show answer</summary><p lang="nl">${esc(a)}</p></details></li>`).join('')}</ol></section>
+
+        <section id="exercises"><h2>Exercises</h2><p class="sub">Type your answer and press Enter to check it. Other answers can be right too, especially in translations: je/u and ze/zij are usually interchangeable.</p>
+          ${w.exercises.map((x, i) => `<h3>${esc(ex[i])}</h3><ol class="ex">${x.map(([q, a], j) => `<li><form data-answer="${esc(a)}"><label for="x${i}${j}">${esc(q)}</label>
+            <div class="row"><input id="x${i}${j}" lang="nl" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="btn quiet">Check</button></div><p class="fb" role="status"></p></form></li>`).join('')}</ol>`).join('')}</section>
+
+        <section id="speak-write"><h2>Speak and write</h2><dl class="tasks"><dt>Speak</dt><dd>${esc(w.speak)}</dd><dt>Write</dt><dd>${esc(w.write)}</dd><dt>Real life</dt><dd>${esc(w.realLife)}</dd><dt>Good to know</dt><dd>${esc(w.goodToKnow)}</dd></dl></section>
+
+        ${cp >= 0 ? checkpoint(cp) : ''}
+        <nav class="prevnext" aria-label="Weeks">${n > 1 ? `<a href="#/week/${n - 1}"><small>Week ${n - 1}</small>${esc(week(n - 1).title)}</a>` : '<span></span>'}${n < 26 ? `<a href="#/week/${n + 1}"><small>Week ${n + 1}</small>${esc(week(n + 1).title)}</a>` : ''}</nav>
+      </article>`,
+    };
+  }
+  function checkpoint(i) {
+    const p = P.PARTS[i];
+    return `<section id="checkpoint" class="cp"><h2>Checkpoint ${i + 1}: weeks ${p.from} to ${p.to}</h2><p>Tick what you can do <b>without looking anything up</b>.</p>
+      ${C.weeks.slice(p.from - 1, p.to).map(w => `<label><input type="checkbox" data-check="${w.n}" ${state.checks[w.n] ? 'checked' : ''}><span>Week ${w.n}: ${esc(w.goal)}</span></label>`).join('')}
+      <p><b>Speaking test.</b> ${esc(P.TESTS[i])}</p>
+      <p><b>Word test.</b> <a href="#/cards/${p.from}-${p.to}">Test 20 random words from these weeks</a>. Aim for 16 or more. If you score lower, or left a box empty, spend the next Saturday repeating that week instead of the listening task.</p></section>`;
+  }
+
+  /* cards: one week, or 20 random words from a range of weeks */
+  function cardsPage(arg) {
+    const [a, b] = arg.split('-').map(Number);
+    const to = b || a;
+    if (!week(a) || !week(to)) return notFound();
+    let words = C.weeks.slice(a - 1, to).flatMap(w => w.words);
+    shuffle(words = [...words]); if (b) words = words.slice(0, 20);
+    return {
+      title: b ? `Word test, weeks ${a} to ${b}` : `Cards, week ${a}`, nav: 'home',
+      html: `<div class="cards"><p class="when"><a href="#/week/${to}">Week ${to}: ${esc(week(to).title)}</a></p><h1>${b ? `Word test, weeks ${a} to ${b}` : 'Word cards'}</h1>
+        <div class="bar"><label class="tog"><input type="checkbox" id="flip"> Show Dutch first</label>${slowToggle()}</div><div id="deck"></div></div>`,
+      after() { deck(words, b ? null : a); },
+    };
+  }
+  function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } }
+  function deck(words, weekNo) {
+    const box = $('#deck'), total = words.length;
+    let queue = words.map(w => ({ w, first: true })), right = 0, shown = false;
+    const draw = focus => {
+      if (!queue.length) {
+        const best = weekNo ? state.score[weekNo] : undefined;
+        if (weekNo && (best === undefined || right > best)) { state.score[weekNo] = right; save(); }
+        box.innerHTML = `<div class="card"><p class="big">${right} of ${total}</p><p>right the first time.${weekNo ? ` Best so far: ${Math.max(right, best || 0)}.` : ''}</p></div><div class="acts"><button class="btn" data-act="again">Go again</button></div>`;
+        $('[data-act]', box).onclick = () => { shuffle(words); deck(words, weekNo); };
+        if (focus) $('[data-act]', box).focus();
+        return;
+      }
+      const [d, e] = queue[0].w, dutchFirst = $('#flip').checked;
+      const D = `<b lang="nl">${esc(d)}</b>`, E = `<span>${esc(e)}</span>`;
+      box.innerHTML = `<p class="sub">${queue.length} to go</p><div class="card"><p class="big">${dutchFirst ? D : E}</p>${shown ? `<p class="big ans">${dutchFirst ? E : D}</p>` : ''}${shown || dutchFirst ? say(d) : ''}</div>
+        <div class="acts">${shown ? '<button class="btn quiet" data-act="no">Not yet</button><button class="btn" data-act="yes">I knew it</button>' : '<button class="btn" data-act="show">Show answer</button>'}</div>`;
+      $$('[data-act]', box).forEach(b => b.onclick = () => {
+        if (b.dataset.act === 'show') { shown = true; draw(true); return; }
+        const c = queue.shift(); shown = false;
+        if (b.dataset.act === 'yes') { if (c.first) right++; }
+        else { c.first = false; queue.splice(Math.min(4, queue.length), 0, c); }
+        draw(true);
+      });
+      if (focus) $('.acts .btn:last-child', box).focus();
+    };
+    $('#flip').onchange = () => { shown = false; draw(); };
+    draw();
+  }
+
+  const REF = [
+    ['sounds', 'Sounds of Dutch', 'How each letter combination is said'],
+    ['phrases', 'Survival phrases', 'Ten sentences for any conversation'],
+    ['numbers', 'Numbers and months', '0 to 1000, January to December'],
+    ['verbs', 'Irregular verbs', `${C.verbs.length} verbs with past and perfect`],
+    ['resources', 'Free resources', 'Videos, podcasts and practice exams'],
+  ];
+  function reference() {
+    const res = [
+      [P.ext('learndutch'), '1 to 20', 'Free video course with 40 lessons of 25 words. The main listening task on Saturdays.'],
+      [P.ext('potje'), 'from 8', 'University of Groningen podcast for beginners (A1).'],
+      ['Easy Dutch', 'from 14', 'Podcast and street conversations with real people. Search the name in your podcast app or on YouTube.'],
+      ['Een Beetje Nederlands', 'from 21', 'Clear, slow podcast with free transcripts, for B1/B2. Expect to miss a lot at first.'],
+      ['NOS Jeugdjournaal', 'from 24', 'Children’s TV news in simple Dutch, on the NOS website and app.'],
+      [P.ext('duo').replace('exam<', 'exams<'), 'from 22', 'Free official A2 practice tests for listening, reading, writing and speaking.'],
+      [P.ext('oefenen'), 'any', 'Extra reading and everyday-life exercises, in Dutch.'],
+      ['Taalcafé or Taalhuis', 'from 8', 'Free conversation groups and language help, usually in the public library. Search “taalcafé” and your town.'],
+    ];
+    const v = t => `<b lang="nl">${esc(t)}</b>`;
+    return {
+      title: 'Reference', nav: 'reference', html: `<article class="week ref"><header><h1>Reference</h1></header>
+      <nav class="tabs" aria-label="On this page">${REF.map(([id, name]) => `<a href="#/reference/${id}">${name}</a>`).join('')}</nav>
+      <section id="sounds"><h2>Sounds of Dutch</h2><p class="prose">Dutch spelling is regular: once you know these sounds, you can read any word aloud.</p>${table(C.sounds.map(([a, b, c]) => [`<b>${esc(a)}</b>`, esc(b), `<span class="wl">${say(c)}${nl(c)}</span>`]), ['Letters', 'Sound', 'Examples'])}</section>
+      <section id="phrases"><h2>Survival phrases</h2><p class="prose">The last column is a rough guide: <b>gh</b> is the throat sound, <b>uu</b> is “ee” with rounded lips.</p>${table(C.phrases.map(([a, b, c]) => [`<span class="wl">${say(a)}${v(a)}</span>`, esc(b), esc(c)]), ['Dutch', 'English', 'Say it like'])}</section>
+      <section id="numbers"><h2>Numbers and months</h2><ul class="nums">${C.numbers.map(([a, b]) => `<li>${say(b.replace(/ \(.*/, ''))}<b>${a}</b> ${nl(b)}</li>`).join('')}</ul><h3>Months</h3><ul class="nums">${C.months.map(m => `<li>${say(m)}${nl(m)}</li>`).join('')}</ul></section>
+      <section id="verbs"><h2>Irregular verbs</h2><p class="prose">Learn five a week from week 11. The past column shows singular / plural. “heeft/is” means: zijn with a destination or a change, otherwise hebben.</p>${table(C.verbs.map(r => [`<span class="wl">${say(`${r[0]}, ${r[1]}, ${r[2].replace('heeft/is', 'heeft')}`)}${v(r[0])}</span>`, nl(r[1]), nl(r[2]), esc(r[3])]), ['Infinitive', 'Past', 'Perfect', 'English'])}</section>
+      <section id="resources"><h2>Free resources</h2><p class="prose">You need no paid material for this plan. The evening plans tell you when to use each of these.</p>${table(res, ['Name', 'Weeks', 'What it is'])}</section></article>`,
+    };
+  }
+
+  function guide() {
+    return {
+      title: 'How it works', nav: 'guide', html: `<article class="week"><header><h1>How it works</h1></header>
+      <section><p class="prose">Every week has one topic and the same seven-evening rhythm. Open the contents page at nine o’clock: tonight’s lesson is at the top. Tick it when you finish, and one tile fills in.</p></section>
+      <section><h2>What you can expect after six months</h2><p class="prose">An hour a day adds up to about 180 hours. For most English speakers that is enough for a good <b>A2 level</b>: you can handle shops, appointments, travel, small talk and simple news, and tell people about your life. The grammar in the second half already reaches into B1. You will not be fluent yet, and fast conversations between native speakers will still be hard. Any extra Dutch in your day moves you further.</p></section>
+      <section><h2>Five habits that matter most</h2><ol class="prose habits"><li><b>Say everything aloud.</b> Reading silently does not teach your mouth to speak.</li><li><b>Learn every noun with de or het.</b> “het huis”, never just “huis”.</li><li><b>Use the word cards.</b> English first, then say the Dutch before you look.</li><li><b>Record yourself every Sunday.</b> Keep the files. They are your best proof of progress.</li><li><b>Never miss twice.</b> If you skip an evening, do 15 minutes of words the next day and carry on with the plan.</li></ol></section>
+      <section><h2>Audio</h2><p class="prose">The speaker buttons use the Dutch voice on your own phone or computer. If you hear an English accent or nothing at all, add Dutch in the text-to-speech or spoken content settings of your device, then reload the page.</p><p>${say('Goedenavond! Welkom bij de les.')} <b lang="nl">Goedenavond! Welkom bij de les.</b></p></section>
+      <section><h2>Someone to talk to</h2><p class="prose">From week 3, try to speak with a person once a week: a colleague, a neighbour, a taalcafé or an online tutor. You can also practise with Claude. Try: <i>“Speak simple A1 Dutch with me about ordering in a café. Correct my mistakes after each answer.”</i></p></section>
+      <section><h2>Your progress</h2><p class="prose">Ticks and scores are saved only in this browser. To move them to another device, save a copy here and load it there.</p><p class="acts left"><button class="btn quiet" id="exp">Save a copy</button><label class="btn quiet file">Load a copy<input type="file" id="imp" accept="application/json,.json"></label></p></section></article>`,
+      after() {
+        $('#exp').onclick = () => {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob([JSON.stringify(state)], { type: 'application/json' }));
+          a.download = 'dutch-progress.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        };
+        $('#imp').onchange = async ev => {
+          const f = ev.target.files[0]; if (!f) return;
+          try {
+            const d = JSON.parse(await f.text());
+            if (!d || typeof d.done !== 'object' || d.done === null) throw 0;
+            state = { done: { ...d.done }, score: { ...d.score }, checks: { ...d.checks }, slow: !!d.slow }; save(); toast('Progress loaded.');
+          } catch (e) { toast('That file is not a saved copy of your progress. Nothing was changed.'); }
+          ev.target.value = '';
+        };
+      },
+    };
+  }
+
+  /* search */
+  const fold = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const INDEX = C.weeks.flatMap(w => [
+    { w: w.n, s: '', a: w.title, b: w.goal, kind: 'Topic' },
+    ...w.words.map(([a, b]) => ({ w: w.n, s: 'words', a, b, kind: 'Word', nl: 1 })),
+    ...w.reading.words.map(([a, b]) => ({ w: w.n, s: 'reading', a, b, kind: 'Word', nl: 1 })),
+    ...w.grammar.flatMap((g, i) => [{ w: w.n, s: `grammar-${i + 1}`, a: g.title, b: g.text.replace(/<[^>]+>/g, ''), kind: 'Grammar' },
+      ...g.examples.map(([a, b]) => ({ w: w.n, s: `grammar-${i + 1}`, a, b, kind: 'Example', nl: 1 }))]),
+    ...w.dialogue.map(([, a, b]) => ({ w: w.n, s: 'dialogue', a, b, kind: 'Dialogue', nl: 1 })),
+  ]).concat(C.verbs.map(r => ({ ref: 'verbs', a: r[0], b: `${r[3]}: ${r[1]}, ${r[2]}`, kind: 'Verb', nl: 1 }))).map(e => ({ ...e, fa: fold(e.a), fb: fold(e.b) }));
+  function results(q) {
+    q = fold(q.trim()); if (q.length < 2) return null;
+    const rank = e => {
+      const bare = e.fa.replace(/^(de|het|zich) /, '');
+      if (bare === q || e.fa === q) return 0;
+      if (e.fb.split(/[,;\/(]\s*/).some(x => x.trim().replace(/^to /, '') === q)) return 1;
+      if (bare.startsWith(q)) return 2;
+      if (e.fa.includes(q)) return 3;
+      if (e.fb.includes(q)) return 4;
+      return 9;
+    };
+    return INDEX.map(e => [rank(e), e]).filter(x => x[0] < 9).sort((x, y) => x[0] - y[0]).map(x => x[1]);
+  }
+  function search(q = '') {
+    return {
+      title: 'Search', nav: 'search',
+      html: `<div class="search"><h1>Search</h1><label for="q">Find a word, topic or grammar point, in Dutch or English</label><input id="q" type="search" value="${esc(q)}" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="sub" id="count" role="status"></p><ul id="hits"></ul></div>`,
+      after() {
+        const input = $('#q');
+        const run = () => {
+          const r = results(input.value);
+          $('#count').textContent = r === null ? 'Type at least two letters.' : r.length ? `${r.length} found${r.length > 60 ? ', showing the first 60' : ''}` : 'Nothing found. Try the basic form of the word, such as “lopen” instead of “loopt”.';
+          $('#hits').innerHTML = (r || []).slice(0, 60).map(e => `<li>${e.nl ? say(e.a) : '<span class="say ghost"></span>'}<a href="${e.ref ? `#/reference/${e.ref}` : `#/week/${e.w}${e.s ? '/' + e.s : ''}`}"><b ${e.nl ? 'lang="nl"' : ''}>${esc(e.a)}</b><span>${esc(e.b.length > 130 ? e.b.slice(0, 130).replace(/\s\S*$/, '') + ' …' : e.b)}</span><small>${e.kind}${e.w ? `, week ${e.w}` : ''}</small></a></li>`).join('');
+        };
+        input.oninput = () => { run(); history.replaceState(null, '', '#/search/' + encodeURIComponent(input.value)); };
+        run(); input.focus();
+      },
+    };
+  }
+  const notFound = () => ({ title: 'Page not found', nav: '', html: '<h1>Page not found</h1><p><a href="#/">Go to the contents</a></p>' });
+
+  /* ---------- routing ---------- */
+  let current = null;
+  function route() {
+    const raw = location.hash.replace(/^#\/?/, '');
+    let [page, arg, section] = raw.split('/');
+    try { arg = arg && decodeURIComponent(arg); } catch (e) { arg = ''; }
+    const n = Number(arg);
+    if (page === 'reference') section = arg;
+    const key = page === 'week' ? `week/${arg}` : page === 'reference' ? 'reference' : raw;
+    const first = current === null, same = key === current;
+    if (!same) {
+      stopSpeech();
+      const v = !page ? home() : page === 'week' && week(n) ? weekPage(n) : page === 'cards' && arg ? cardsPage(arg) : page === 'reference' ? reference() : page === 'guide' ? guide() : page === 'search' ? search(arg) : notFound();
+      current = key;
+      main.innerHTML = v.html;
+      document.title = page ? `${v.title} | Dutch in six months` : 'Dutch in six months';
+      $$('[data-nav]').forEach(a => a.dataset.nav === v.nav ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+      window.scrollTo(0, 0);
+      if (!first) main.focus({ preventScroll: true });
+      if (v.after) v.after();
+    }
+    const target = section && document.getElementById(section);
+    if (target) target.scrollIntoView(); else if (same) window.scrollTo(0, 0);
+  }
+  window.addEventListener('hashchange', route);
+  $('#skip').onclick = e => { e.preventDefault(); main.focus(); };
+
+  /* ---------- shared events ---------- */
+  document.addEventListener('click', e => {
+    const a = e.target.closest('a[href^="#/"]');
+    if (a && a.getAttribute('href') === location.hash) route(); // same link twice: scroll there again
+    const s = e.target.closest('[data-say]');
+    if (s) { speak([s.dataset.say]); return; }
+    const p = e.target.closest('[data-play]');
+    if (p) {
+      if (p.classList.contains('playing')) { stopSpeech(); endPlay(); return; }
+      endPlay();
+      const list = $(`[data-list="${p.dataset.play}"]`);
+      const items = list.dataset.line ? [list] : $$('[data-line]', list);
+      // Read long texts sentence by sentence: some browsers cut off long speech.
+      const lines = list.dataset.line ? list.dataset.line.match(/[^.!?]+[.!?]+["”]?|[^.!?]+$/g) : items.map(i => i.dataset.line);
+      p.classList.add('playing'); p.dataset.label = p.textContent; p.textContent = 'Stop';
+      speak(lines, i => {
+        items.forEach(x => x.classList.remove('speaking'));
+        if (i < 0) endPlay(); else if (items[i] && items.length > 1) items[i].classList.add('speaking');
+      });
+      if (!synth) endPlay();
+    }
+  });
+  function endPlay() {
+    $$('.playing').forEach(b => { b.classList.remove('playing'); b.textContent = b.dataset.label; });
+    $$('.speaking').forEach(b => b.classList.remove('speaking'));
+  }
+  document.addEventListener('change', e => {
+    const t = e.target;
+    if (t.dataset.done) {
+      state.done[t.dataset.done] = t.checked; save();
+      if (!location.hash.replace(/^#\/?/, '')) { const y = scrollY; current = null; route(); scrollTo(0, y); const c = $(`[data-done="${t.dataset.done}"]`); if (c) c.focus({ preventScroll: true }); }
+    }
+    if (t.dataset.check) { state.checks[t.dataset.check] = t.checked; save(); }
+    if (t.hasAttribute('data-slow')) { state.slow = t.checked; save(); $$('[data-slow]').forEach(x => { x.checked = t.checked; }); }
+    if (t.dataset.hide) t.closest('section').classList.toggle('hide-' + t.dataset.hide, t.checked);
+  });
+
+  const norm = s => fold(s).replace(/[’‘`']/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  function accepted(answer) {
+    return answer.split(' / ').flatMap(a => [a.replace(/[()]/g, ''), a.replace(/\([^)]*\)/g, '')]).map(norm);
+  }
+  document.addEventListener('submit', e => {
+    const f = e.target.closest('[data-answer]'); if (!f) return;
+    e.preventDefault();
+    const val = norm($('input', f).value), fb = $('.fb', f), ok = val && accepted(f.dataset.answer).includes(val);
+    fb.className = 'fb ' + (ok ? 'ok' : 'cmp');
+    fb.innerHTML = ok ? `Goed zo! <span lang="nl">${esc(f.dataset.answer)}</span>` : `${val ? 'Compare with' : 'Answer'}: <span lang="nl">${esc(f.dataset.answer)}</span>`;
+  });
+
+  route();
+})();
