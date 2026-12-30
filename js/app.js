@@ -6,6 +6,7 @@
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const week = n => C.weeks[n - 1];
+  const CLUBS = 'For your sports clubs';
   const sport = id => SPORT.find(x => x.id === id);
 
   /* ---------- people and their progress, kept in this browser ---------- */
@@ -14,18 +15,18 @@
   const isDate = s => /^20\d\d-\d\d-\d\d$/.test(s) && !isNaN(Date.parse(s));
   const isTime = s => /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
   // Only known fields of the right type get in, also from a loaded file.
-  function clean(d) {
+  function clean(d, time) {
     d = d && typeof d === 'object' ? d : {};
     const flags = o => Object.fromEntries(Object.entries(o || {}).filter(x => x[1] === true));
     return {
       done: flags(d.done), checks: flags(d.checks), slow: d.slow === true,
       score: Object.fromEntries(Object.entries(d.score || {}).filter(x => Number.isFinite(x[1]))),
       photo: typeof d.photo === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]{1,200000}$/.test(d.photo) ? d.photo : '',
-      start: isDate(d.start) ? d.start : C.start, time: isTime(d.time) ? d.time : '21:00',
+      start: isDate(d.start) ? d.start : C.start, time: isTime(d.time) ? d.time : time || '21:00',
     };
   }
   const read = key => { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } };
-  const load = id => clean(read(`${KEY}:${id}`));
+  const load = id => clean(read(`${KEY}:${id}`), person(id).time);
   const write = (key, text) => { try { localStorage.setItem(key, text); return true; } catch (e) { return false; } };
   // Before there were profiles, all progress belonged to the first person.
   if (read(KEY) && !read(`${KEY}:${PEOPLE[0].id}`)) write(`${KEY}:${PEOPLE[0].id}`, JSON.stringify(clean(read(KEY))));
@@ -117,7 +118,7 @@
     if (t.after) card = `<h2>You finished week ${WEEKS}</h2><p class="sub">Take the <a href="#/next">check before you go on</a>, then start the next stage. Every topic stays here to review.</p>`;
     else {
       const wk = t.before ? 1 : t.week, day = t.before ? 0 : t.day, d = P.dateOf(wk, day);
-      const ev = P.evenings(week(wk))[day], k = `${wk}-${day}`;
+      const ev = P.evenings(week(wk), me.short)[day], k = `${wk}-${day}`;
       card = `<p class="when">${esc(me.name)}, ${t.before ? 'your first lesson' : `today at ${state.time}`}, ${d.weekday} ${d.text}</p>
         <h2>${ev.focus}</h2><p class="sub">Week ${wk}: <a href="#/week/${wk}">${esc(week(wk).title)}</a></p>
         ${stepList(ev.steps)}
@@ -132,8 +133,7 @@
         <section class="toc">
           <h1>Contents</h1>
           <p class="sub">${WEEKS} weeks, one topic each. Each tile is one evening. <span id="total">${total} of ${WEEKS * 7}</span> done.</p>
-          <h2>For your sports clubs</h2>
-          <ul>${SPORT.map(x => `<li><a href="#/sport/${x.id}"><span class="n"></span><span class="t"><b>${esc(x.title)}</b><small>${esc(x.short)}</small></span><span class="r"><small>Extra, any time</small></span></a></li>`).join('')}</ul>
+          ${(me.short ? ['School and friends', CLUBS] : [CLUBS, 'School and friends']).map(g => `<h2>${g}</h2><ul>${SPORT.filter(x => (x.group || CLUBS) === g).map(x => `<li><a href="#/sport/${x.id}"><span class="n"></span><span class="t"><b>${esc(x.title)}</b><small>${esc(x.short)}</small></span><span class="r"><small>Extra, any time</small></span></a></li>`).join('')}</ul>`).join('')}
           ${P.PARTS.filter(p => p.from <= WEEKS).map(p => `<h2>${p.name}: ${p.theme}</h2><ul>${C.weeks.slice(p.from - 1, p.to).map(w => `
             <li class="${!t.before && !t.after && t.week === w.n ? 'current' : ''}"><a href="#/week/${w.n}"><span class="n">${w.n}</span>
               <span class="t"><b>${esc(w.title)}</b><small>${esc(w.grammar[0].title)}; ${esc(w.grammar[1].title)}</small></span>
@@ -163,7 +163,7 @@
         <header><p class="when">Week ${n} of ${WEEKS}, ${range(n)} ${y}</p><h1>${esc(w.title)}</h1><p class="goal">${esc(w.goal)}</p></header>
         <nav class="tabs" aria-label="On this page">${tabs.map(([id, name]) => `<a href="#/week/${n}/${id}">${name}</a>`).join('')}</nav>
 
-        <section id="plan"><h2>Your seven evenings</h2><div class="plan">${P.evenings(w).map((e, i) => {
+        <section id="plan"><h2>Your seven evenings</h2><div class="plan">${P.evenings(w, me.short).map((e, i) => {
           const d = P.dateOf(n, i), k = `${n}-${i}`;
           return `<div class="ev${isNow && t.day === i ? ' now' : ''}"><input type="checkbox" data-done="${k}" ${state.done[k] ? 'checked' : ''} aria-label="Done: ${d.weekday} ${d.text}, ${e.focus}">
             <details ${i === open ? 'open' : ''}><summary><b>${d.weekday} ${d.text}</b><span>${e.focus}</span></summary>${stepList(e.steps)}</details></div>`;
@@ -180,7 +180,7 @@
 
         ${exercisesSection(w.exercises.map((x, i) => [ex[i], x]))}
 
-        <section id="speak-write"><h2>Speak and write</h2><dl class="tasks"><dt>Speak</dt><dd>${esc(w.speak)}</dd><dt>Write</dt><dd>${esc(w.write)}</dd><dt>Real life</dt><dd>${esc(w.realLife)}</dd><dt>Good to know</dt><dd>${esc(w.goodToKnow)}</dd></dl></section>
+        <section id="speak-write"><h2>Speak and write</h2>${me.short ? '<p class="prose sub">If a task is about work, talk about school instead.</p>' : ''}<dl class="tasks"><dt>Speak</dt><dd>${esc(w.speak)}</dd><dt>Write</dt><dd>${esc(w.write)}</dd><dt>Real life</dt><dd>${esc(w.realLife)}</dd><dt>Good to know</dt><dd>${esc(w.goodToKnow)}</dd></dl></section>
 
         ${cp >= 0 ? checkpoint(cp) : ''}
         <nav class="prevnext" aria-label="Weeks">${n > 1 ? `<a href="#/week/${n - 1}"><small>Week ${n - 1}</small>${esc(week(n - 1).title)}</a>` : '<span></span>'}${n < WEEKS ? `<a href="#/week/${n + 1}"><small>Week ${n + 1}</small>${esc(week(n + 1).title)}</a>` : '<a href="#/next"><small>After this</small>What comes next</a>'}</nav>
@@ -193,9 +193,9 @@
     return {
       title: x.title, nav: 'home', html: `
       <article class="week">
-        <header><p class="when">For your sports clubs</p><h1>${esc(x.title)}</h1><p class="goal">${esc(x.goal)}</p></header>
+        <header><p class="when">${x.group || CLUBS}</p><h1>${esc(x.title)}</h1><p class="goal">${esc(x.goal)}</p></header>
         <nav class="tabs" aria-label="On this page">${tabs.map(([id, name]) => `<a href="#/sport/${x.id}/${id}">${name}</a>`).join('')}</nav>
-        <section id="start"><h2>First steps</h2><p class="prose sub">This is extra, next to your evening lessons. Take ten minutes at a weekend and tick a step when it’s done.</p>
+        <section id="start"><h2>First steps</h2><p class="prose sub">This is extra, next to your evening lessons. Take ten minutes when it suits you and tick a step when it’s done.</p>
           <div class="plan todo">${x.steps.map(([t, hint], i) => `<label class="ev"><input type="checkbox" data-check="${x.id}-${i}" ${state.checks[`${x.id}-${i}`] ? 'checked' : ''}><span>${esc(t)}${hint ? `<small>${esc(hint)}</small>` : ''}</span></label>`).join('')}</div></section>
         <section id="how"><h2>How it works in the Netherlands</h2><dl class="tasks">${x.facts.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${b}</dd>`).join('')}</dl></section>
         ${wordsSection(x.words, x.id)}
@@ -214,7 +214,7 @@
     const p = P.PARTS[i];
     return `<section id="checkpoint" class="cp"><h2>Checkpoint ${i + 1}: weeks ${p.from} to ${p.to}</h2><p>Tick what you can do <b>without looking anything up</b>.</p>
       ${C.weeks.slice(p.from - 1, p.to).map(w => `<label><input type="checkbox" data-check="${w.n}" ${state.checks[w.n] ? 'checked' : ''}><span>Week ${w.n}: ${esc(w.goal)}</span></label>`).join('')}
-      <p><b>Speaking test.</b> ${esc(P.TESTS[i])}</p>
+      <p><b>Speaking test.</b> ${esc(P.TESTS[i])}${me.short ? ' Talk about school instead of work, and half the time is fine.' : ''}</p>
       <p><b>Word test.</b> <a href="#/cards/${p.from}-${p.to}">Test 20 random words from these weeks</a>. Aim for 16 or more. If you score lower, or left a box empty, spend the next Saturday repeating that week instead of the listening task.</p></section>`;
   }
 
@@ -444,7 +444,7 @@
     return {
       title: 'How it works', nav: 'guide', html: `<article class="week"><header><h1>How it works</h1></header>
       <section><p class="prose">Every week has one topic and the same seven-evening rhythm. Open the contents page at your lesson time: today’s lesson is at the top. Tick it when you finish, and one tile fills in.</p></section>
-      <section><h2>What you can expect after six months</h2><p class="prose">An hour a day adds up to about 180 hours. For most English speakers that is enough for a good <b>A2 level</b>: you can handle shops, appointments, travel, small talk and simple news, and tell people about your life. The grammar in the second half already reaches into B1. You will not be fluent yet, and fast conversations between native speakers will still be hard. Any extra Dutch in your day moves you further.</p></section>
+      <section><h2>What you can expect after six months</h2><p class="prose">${me.short ? 'Half an hour a day adds up to about 90 hours. With the Dutch you hear and speak during the day, you can work towards <b>A2 level</b>' : 'An hour a day adds up to about 180 hours. For most English speakers that is enough for a good <b>A2 level</b>'}: you can handle shops, appointments, travel, small talk and simple news, and tell people about your life. The grammar in the second half already reaches into B1. You will not be fluent yet, and fast conversations between native speakers will still be hard. Any extra Dutch in your day moves you further.</p></section>
       <section><h2>Five habits that matter most</h2><ol class="prose habits"><li><b>Say everything aloud.</b> Reading silently does not teach your mouth to speak.</li><li><b>Learn every noun with de or het.</b> “het huis”, never just “huis”.</li><li><b>Use the word cards.</b> English first, then say the Dutch before you look.</li><li><b>Record yourself every Sunday.</b> Keep the files. They are your best proof of progress.</li><li><b>Never miss twice.</b> If you skip an evening, do 15 minutes of words the next day and carry on with the plan.</li></ol></section>
       <section><h2>Audio</h2><p class="prose">The speaker buttons use the Dutch voice on your own phone or computer. If you hear an English accent or nothing at all, add Dutch in the text-to-speech or spoken content settings of your device, then reload the page.</p><p>${say('Goedenavond! Welkom bij de les.')} <b lang="nl">Goedenavond! Welkom bij de les.</b></p></section>
       <section><h2>Someone to talk to</h2><p class="prose">From week 3, try to speak with a person once a week: a colleague, a neighbour, a taalcafé or an online tutor. You can also practise with Claude. Try: <i>“Speak simple A1 Dutch with me about ordering in a café. Correct my mistakes after each answer.”</i></p></section>

@@ -60,7 +60,8 @@
   }
 
   // Seven evenings of 60 minutes. Each step is [minutes, html].
-  function evenings(w) {
+  function evenings(w, short) {
+    if (short) return shortEvenings(w);
     const n = w.n;
     const to = (section, text) => `<a href="#/week/${n}/${section}">${text}</a>`;
     const cards = (k, text) => `<a href="#/cards/${k}">${text}</a>`;
@@ -82,6 +83,28 @@
       ['Review and test', cp >= 0
         ? [[10, cards(n, 'Test all 30 words')], [15, to('exercises', 'Exercise C')], [35, `${to('checkpoint', 'Checkpoint ' + (cp + 1))} at the end of this week`]]
         : [[15, cards(n, 'Test all 30 words')], [15, to('exercises', 'Exercise C')], [15, 'Retell the reading text in your own words'], [15, 'Repeat whatever went wrong this week']]],
+    ].map(([focus, steps]) => ({ focus, steps }));
+  }
+
+  // The same week in seven evenings of 30 minutes.
+  function shortEvenings(w) {
+    const n = w.n;
+    const to = (section, text) => `<a href="#/week/${n}/${section}">${text}</a>`;
+    const cards = (k, text) => `<a href="#/cards/${k}">${text}</a>`;
+    const cp = PARTS.findIndex(p => p.to === n);
+    const listen = n < 14
+      ? `${ext('learndutch')}, “1000 most common words”, lesson ${n}. Watch it twice`
+      : 'NOS Jeugdjournaal: watch one news item twice and write down five words you know';
+    return [
+      ['Words and dialogue', [[5, n === 1 ? 'Read the <a href="#/reference/sounds">sounds page</a> aloud' : `Review the words of ${cards(n - 1, 'week ' + (n - 1))}`], [10, `Learn ${to('words', 'word set 1')}`], [15, `Read the ${to('dialogue', 'dialogue')}, then say it along with the audio`]]],
+      ['Grammar 1', [[10, `Learn ${to('words', 'word set 2')}`], [10, `${to('grammar-1', w.grammar[0].title)}. Read the examples aloud`], [10, to('exercises', 'Exercise A')]]],
+      ['Grammar 2', [[10, `Learn ${to('words', 'word set 3')}`], [10, `${to('grammar-2', w.grammar[1].title)}. Read the examples aloud`], [10, to('exercises', 'Exercise B')]]],
+      ['Listening', [[5, `Review ${cards(n, 'the words')}`], [15, listen], [10, `Dictation: hide the Dutch, play four lines of the ${to('dialogue', 'dialogue')} and write what you hear`]]],
+      ['Speaking', [[5, `${to('words', 'Hide the Dutch')} and say ten words from the English`], [10, 'Act out the dialogue with someone, or play both roles'], [15, `${to('speak-write', 'Speaking task')}. Record yourself and listen back`]]],
+      ['Reading and writing', [[15, `Read the ${to('reading', 'text')}, answer the questions`], [15, to('speak-write', 'Writing task')]]],
+      ['Review and test', cp >= 0
+        ? [[5, cards(n, 'Test your words')], [10, to('exercises', 'Exercise C')], [15, `${to('checkpoint', 'Checkpoint ' + (cp + 1))} at the end of this week`]]
+        : [[10, cards(n, 'Test all 30 words')], [10, to('exercises', 'Exercise C')], [10, 'Tell someone about the reading text in your own words']]],
     ].map(([focus, steps]) => ({ focus, steps }));
   }
 

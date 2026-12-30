@@ -1,6 +1,6 @@
 // Checks the course files for missing or misshapen parts. Run: node tools/check.js
 global.window = global;
-for (const f of ['course', 'course-2', 'roadmap', 'sport', 'vocab', 'kids', 'plan']) require(`../js/${f}.js`);
+for (const f of ['course', 'course-2', 'roadmap', 'sport', 'school', 'vocab', 'kids', 'plan']) require(`../js/${f}.js`);
 const errors = [];
 const pairs = a => Array.isArray(a) && a.every(x => x.length === 2 && x.every(s => typeof s === 'string' && s));
 COURSE.weeks.forEach((w, i) => {
@@ -13,6 +13,7 @@ COURSE.weeks.forEach((w, i) => {
   need(w.reading && w.reading.text && pairs(w.reading.words) && pairs(w.reading.questions), 'reading is incomplete');
   need(w.exercises && w.exercises.length === 3 && w.exercises.every(pairs), 'needs 3 exercises');
   PLAN.evenings(w).forEach((e, d) => need(e.steps.reduce((s, x) => s + x[0], 0) === 60, `evening ${d + 1} is not 60 minutes`));
+  PLAN.evenings(w, true).forEach((e, d) => need(e.steps.reduce((s, x) => s + x[0], 0) === 30, `short evening ${d + 1} is not 30 minutes`));
 });
 ROADMAP.year1.forEach((r, i) => { if (r[0] !== i + 27 || r.length !== 5) errors.push(`Roadmap line ${i + 1} is wrong`); });
 KIDS.forEach(k => {
