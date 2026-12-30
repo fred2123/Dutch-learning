@@ -38,7 +38,7 @@
   function save() {
     if (!write(`${KEY}:${me.id}`, JSON.stringify(state))) toast('Your browser is blocking storage, so progress will not be kept.');
   }
-  const photoOf = p => (me && p.id === me.id ? state : load(p.id)).photo;
+  const photoOf = p => (me && p.id === me.id ? state : load(p.id)).photo || p.photo || '';
   const avatar = p => `<span class="av" style="background:${p.colour}" aria-hidden="true">${photoOf(p) ? `<img src="${photoOf(p)}" alt="">` : esc(p.name[0])}</span>`;
   function showMe() {
     const a = $('#me');
@@ -389,8 +389,8 @@
         <section><div class="people">${PEOPLE.map(row).join('')}</div></section>
         ${me ? `<section id="plan"><h2>${esc(me.name)}’s plan</h2><p class="prose">Set the day of your first lesson and the time you like to study. Your ticks stay where they are.</p>
           <div class="fields"><label>First day<input type="date" id="start" value="${state.start}" required></label><label>Lesson time<input type="time" id="time" value="${state.time}" required></label></div>
-          <h3 class="ph">Profile photo</h3><p class="prose sub">The photo stays in this browser. It is never put on the public website.</p>
-          <p class="acts left"><label class="btn quiet file">${state.photo ? 'Change photo' : 'Add photo'}<input type="file" id="photo" accept="image/*"></label>${state.photo ? '<button class="btn quiet" id="nophoto">Remove photo</button>' : ''}</p></section>
+          <h3 class="ph">Profile photo</h3><p class="prose sub">A photo you add here stays in this browser. It isn’t put on the public website.</p>
+          <p class="acts left"><label class="btn quiet file">${photoOf(me) ? 'Change photo' : 'Add photo'}<input type="file" id="photo" accept="image/*"></label>${state.photo ? '<button class="btn quiet" id="nophoto">Remove photo</button>' : ''}</p></section>
         <section id="move"><h2>Use another device</h2><p class="prose">Progress is saved only in this browser. To continue on your phone or another computer, save a copy here, send the file to yourself, and load it there.</p>
           <p class="acts left"><button class="btn quiet" id="exp">Save ${esc(me.name)}’s progress</button><label class="btn quiet file">Load a saved copy<input type="file" id="imp" accept="application/json,.json"></label></p></section>` : ''}</article>`,
       after() {
