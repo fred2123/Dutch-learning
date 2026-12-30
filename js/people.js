@@ -5,4 +5,5 @@ window.PEOPLE = [
   { id: 'fred', name: 'Fred', colour: '#0071e3', photo: 'img/fred.jpg' },
   { id: 'eve', name: 'Eve', colour: '#b8428f', photo: 'img/eve.jpg' },
   { id: 'hannah', name: 'Hannah', colour: '#16806a', photo: 'img/hannah.jpg' },
+  { id: 'zeus', name: 'Zeus', colour: '#b45309', photo: 'img/zeus.jpg' },
 ];
