@@ -17,8 +17,8 @@ To put it online with GitHub Pages: **Settings > Pages > Deploy from a branch**,
 | `js/course.js` | All lessons, words, exercises and verbs. Edit text here. |
 | `js/plan.js` | Start date, the seven evenings and the checkpoints. The start date itself is `start` in `course.js`. |
 | `js/app.js` | The pages, audio, word cards and search. |
-| `css/style.css` | How it looks, in light and dark mode. |
+| `css/style.css` | How it looks. |
 
 Progress ticks are saved only in the browser you use. "How it works" has buttons to move them to another device.
 
-The font is Atkinson Hyperlegible Next, under the licence in `fonts/LICENSE.txt`.
+The font is Inter, under the licence in `fonts/LICENSE.txt`.
