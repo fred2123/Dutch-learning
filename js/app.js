@@ -50,6 +50,9 @@
     blank: id => clean(null, person(id).time),
     clean: (d, id) => clean(d, person(id).time),
     show(s) { const el = $('#syncstat'); if (el) el.textContent = syncText(s); else if (s.state === 'error' && s.code) toast(s.message); },
+    who: () => (me ? me.id : ''),
+    devices: () => drawDevices(),
+    removed() { if (current === 'people') { current = null; route(); } toast('This device was disconnected from another device. Your progress stays here.'); },
     set(id, s) {
       write(`${KEY}:${id}`, JSON.stringify(s));
       const mine = me && id === me.id;
@@ -71,16 +74,40 @@
     await SYNC.connect(k, ALL);
     current = null; route(); toast('Connected. Progress now syncs on this device.');
   }
+  const seenText = t => {
+    const d = new Date(t), now = new Date(), at = `at ${d.toTimeString().slice(0, 5)}`;
+    const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+    return days <= 0 ? `today ${at}` : days === 1 ? `yesterday ${at}` : `on ${d.getDate()} ${d.toLocaleString('en', { month: 'long' })}${d.getFullYear() === now.getFullYear() ? '' : ` ${d.getFullYear()}`}`;
+  };
+  function drawDevices() {
+    const box = $('#devices'); if (!box || box.contains(document.activeElement)) return;
+    const list = SYNC.devices();
+    box.innerHTML = !list.length ? '<li>The list appears after the first sync.</li>' : list.map(d => `<li><span><b>${esc(d.name)}</b><small>${d.mine ? 'This device' : `Last synced ${seenText(d.seen)}`}${person(d.who) ? `, used by ${esc(person(d.who).name)}` : ''}</small></span><button class="link" ${d.mine ? 'data-rename' : `data-off="${esc(d.id)}"`} aria-label="${d.mine ? 'Rename' : 'Disconnect'} ${esc(d.name)}">${d.mine ? 'Rename' : 'Disconnect'}</button></li>`).join('');
+    $$('[data-off]', box).forEach(b => b.onclick = async () => {
+      if (b.dataset.sure !== 'yes') { b.dataset.sure = 'yes'; b.textContent = 'Tap again to disconnect'; return; }
+      b.blur(); b.disabled = true;
+      try { await SYNC.remove(b.dataset.off); toast('Done. That device stops syncing the next time it opens the website.'); } catch (e) { toast(e.message); drawDevices(); }
+    });
+    const r = $('[data-rename]', box);
+    if (r) r.onclick = () => {
+      const li = r.closest('li'), old = list[0].name;
+      li.innerHTML = `<form class="row"><input aria-label="Name of this device" maxlength="40" value="${esc(old)}"><button class="btn quiet">Save</button></form>`;
+      $('input', li).select();
+      $('form', li).onsubmit = async e => { e.preventDefault(); const v = $('input', li).value; document.activeElement.blur(); try { await SYNC.rename(v); } catch (err) { toast(err.message); } drawDevices(); };
+    };
+  }
   function syncSection() {
     const make = `https://github.com/settings/personal-access-tokens/new?name=Dutch+progress&description=Saves+our+Dutch+course+progress&target_name=${SYNC.REPO.split('/')[0]}&expires_in=none&contents=write`;
     const repo = `https://github.com/new?name=${SYNC.REPO.split('/')[1]}&visibility=private&description=Progress+of+our+Dutch+course`;
     return `<section id="sync"><h2>All your devices</h2>${SYNC.on() ? `<p class="prose">This device is connected. Everyone’s ticks, stars and scores sync by themselves. <b id="syncstat" role="status">${esc(syncText(SYNC.status()))}</b></p>
-        <p class="acts left"><button class="btn" id="pair">Connect another device</button><button class="btn quiet" id="syncnow">Sync now</button><button class="btn quiet" id="unsync">Disconnect this device</button></p><div id="pairbox"></div>`
+        <p class="acts left"><button class="btn" id="pair">Connect another device</button><button class="btn quiet" id="syncnow">Sync now</button><button class="btn quiet" id="unsync">Disconnect this device</button></p><div id="pairbox"></div>
+        <h3 class="ph">Connected devices</h3><ul id="devices"></ul><p class="sub">Each browser counts as one device. Lost a phone? Disconnect it here, and also delete the key in <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">your GitHub settings</a>, so that it can’t be used any more.</p>`
       : `<p class="prose">Connect each phone, tablet and computer once. After that, everyone’s progress is the same everywhere. If one of your devices is already connected, choose <b>Connect another device</b> there and scan the code with this one.</p>
         <details class="ans"><summary>Set up the first device (once, about five minutes)</summary><ol class="prose habits"><li><a href="${esc(repo)}" target="_blank" rel="noopener">Make the private storage on GitHub</a>. Everything is filled in. Check that it says <b>Private</b>, then press <b>Create repository</b>.</li><li><a href="${esc(make)}" target="_blank" rel="noopener">Make the key</a>. Under <b>Repository access</b>, choose <b>Only select repositories</b> and pick <b>dutch-progress</b>. Then press <b>Generate token</b>.</li><li>Copy the key and paste it here. Don’t send it to anyone.</li></ol>
         <form id="keyform"><label for="key">Key</label><div class="row"><input id="key" type="password" autocomplete="off" spellcheck="false"><button class="btn">Connect</button></div><p class="fb" id="keyfb" role="status"></p></form></details>`}</section>`;
   }
   function syncEvents() {
+    drawDevices();
     const on = (id, f) => { if ($(id)) $(id).onclick = f; };
     if ($('#keyform')) $('#keyform').onsubmit = async e => {
       e.preventDefault();
@@ -89,7 +116,7 @@
       try { await connect(k); } catch (err) { const fb = $('#keyfb'); if (fb) { fb.textContent = err.message; b.disabled = false; } else toast(err.message); }
     };
     on('#syncnow', () => SYNC.sync(ALL));
-    on('#unsync', () => { SYNC.disconnect(); const y = scrollY; current = null; route(); scrollTo(0, y); toast('Disconnected. Progress stays on this device.'); });
+    on('#unsync', async () => { $('#unsync').disabled = true; await SYNC.disconnect(); const y = scrollY; current = null; route(); scrollTo(0, y); toast('Disconnected. Progress stays on this device.'); });
     on('#pair', () => {
       const q = qrcode(0, 'M'); q.addData(SYNC.link()); q.make();
       $('#pairbox').innerHTML = `<div class="pair">${q.createSvgTag({ cellSize: 4, margin: 16, scalable: true, title: 'Code to connect a device' })}<div><p>Open the camera on the other phone or tablet and point it at this code. Then tap the link.</p><p class="sub">Only use it on your own devices. Anyone with this code can see and change your progress.</p><p class="acts left"><button class="btn quiet" id="paircopy">Copy the link instead</button></p></div></div>`;

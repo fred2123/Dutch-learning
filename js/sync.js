@@ -39,6 +39,9 @@
   const sorted = o => Object.fromEntries(Object.entries(o).filter(x => x[1] !== false).sort((x, y) => (x[0] < y[0] ? -1 : 1)));
   const text = s => JSON.stringify({ done: sorted(s.done), checks: sorted(s.checks), score: sorted(s.score), slow: s.slow, start: s.start, time: s.time, at: sorted(s.at) });
 
+  const encode = s => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+  const decode = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0)));
+
   const fail = (code, message) => Object.assign(new Error(message), { code });
   async function call(path, options = {}, k = key) {
     let r;
@@ -54,11 +57,11 @@
     try {
       const f = await call(`/contents/${id}.json`);
       let data = null;
-      try { data = JSON.parse(atob(f.content.replace(/\s/g, ''))); } catch (e) { /* a broken file is replaced */ }
+      try { data = JSON.parse(decode(f.content)); } catch (e) { /* a broken file is replaced */ }
       return { data, sha: f.sha };
     } catch (e) { if (e.code === 404) return { data: null }; throw e; }
   }
-  const push = (id, body, sha) => call(`/contents/${id}.json`, { method: 'PUT', body: JSON.stringify({ message: `Progress ${id}`, content: btoa(body), ...(sha ? { sha } : {}) }) });
+  const push = (id, body, sha) => call(`/contents/${id}.json`, { method: 'PUT', body: JSON.stringify({ message: `Progress ${id}`, content: encode(body), ...(sha ? { sha } : {}) }) });
 
   // app gives: get(id) and blank(id), clean(data, id), set(id, state) and show(status)
   let app, status = { state: 'idle' };
@@ -74,6 +77,54 @@
       catch (e) { if ((e.code !== 409 && e.code !== 422) || attempt > 3) throw e; } // someone else just saved: read again
     }
   }
+
+  // devices.json lists the connected browsers: { id: { name, who, seen, off } }.
+  const DEVICE = 'dutch-device', NAME = 40, FRESH = 10 * 60000;
+  let device = null, devices = {};
+  function guess() {
+    const ua = navigator.userAgent, touch = navigator.maxTouchPoints > 1;
+    const what = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) || (/Macintosh/.test(ua) && touch) ? 'iPad' : /Android/.test(ua) ? (/Mobile/.test(ua) ? 'Android phone' : 'Android tablet') : /Windows/.test(ua) ? 'Windows PC' : /Macintosh/.test(ua) ? 'Mac' : /CrOS/.test(ua) ? 'Chromebook' : 'Computer';
+    const browser = /Edg|EdgiOS/.test(ua) ? 'Edge' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /OPR/.test(ua) ? 'Opera' : /Firefox|FxiOS/.test(ua) ? 'Firefox' : /Chrome|CriOS/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : 'browser';
+    return `${what}, ${browser}`;
+  }
+  const isDevice = d => d && typeof d.name === 'string' && d.name && Number.isFinite(d.seen);
+  function thisDevice() {
+    if (device) return device;
+    try { device = JSON.parse(localStorage.getItem(DEVICE)); } catch (e) { /* make a new one */ }
+    if (!device || !/^[a-z0-9]{8,20}$/.test(device.id) || !device.name) keep({ id: Array.from(crypto.getRandomValues(new Uint8Array(12)), n => (n % 36).toString(36)).join(''), name: guess() });
+    return device;
+  }
+  function keep(d) { device = d; try { localStorage.setItem(DEVICE, JSON.stringify(d)); } catch (e) { /* only for this visit */ } }
+  function forget() {
+    key = null; device = null; devices = {}; clearTimeout(timer);
+    try { localStorage.removeItem(STORE); localStorage.removeItem(DEVICE); } catch (e) { /* nothing kept */ }
+    show({ state: 'idle' });
+  }
+  // change(list) edits the list and returns true if it has to be saved.
+  async function editDevices(change) {
+    for (let attempt = 0; ; attempt++) {
+      const remote = await pull('devices');
+      const list = Object.fromEntries(Object.entries(remote.data || {}).filter(([id, d]) => /^[a-z0-9]{8,20}$/.test(id) && isDevice(d)));
+      try {
+        if (change(list)) await push('devices', JSON.stringify(list), remote.sha);
+        devices = list; app.devices(); return;
+      } catch (e) { if ((e.code !== 409 && e.code !== 422) || attempt > 3) throw e; }
+    }
+  }
+  async function checkIn() {
+    const me = thisDevice(), who = app.who();
+    let removed = false;
+    await editDevices(list => {
+      const d = list[me.id];
+      removed = !!(d && d.off);
+      if (removed) { delete list[me.id]; return true; }
+      if (d && d.name === me.name && (d.who === who || !who) && Date.now() - d.seen < FRESH) return false;
+      list[me.id] = { name: me.name, who: who || (d && d.who) || '', seen: Date.now() };
+      return true;
+    });
+    if (removed) { forget(); app.removed(); }
+  }
+
   let running = null, waiting = new Set(), timer;
   function sync(ids, force) {
     if (!key) return Promise.resolve();
@@ -83,7 +134,8 @@
       running = (async () => {
         try {
           while (waiting.size && key) { const [id] = waiting; await one(id, force); waiting.delete(id); }
-          show({ state: 'ok', when: new Date() });
+          if (key) await checkIn();
+          if (key) show({ state: 'ok', when: new Date() });
         } catch (e) { waiting.clear(); show({ state: 'error', message: e.message, code: e.code }); } finally { running = null; }
       })();
     }
@@ -102,11 +154,19 @@
   }
   window.SYNC = {
     REPO, merge, stamp, text, sync, connect,
+    devices: () => Object.entries(devices).filter(x => !x[1].off).map(([id, d]) => ({ id, ...d, mine: !!device && id === device.id })).sort((a, b) => b.mine - a.mine || b.seen - a.seen),
+    rename(name) { name = name.trim().slice(0, NAME); if (name) keep({ ...thisDevice(), name }); return checkIn(); },
+    // The other device sees this at its next sync and then disconnects itself.
+    remove: id => editDevices(list => { if (!list[id]) return false; list[id].off = true; return true; }),
     init(a) { app = a; },
     on: () => !!key,
     status: () => status,
     later(id) { if (!key) return; clearTimeout(timer); timer = setTimeout(() => sync([id]), 1500); },
-    disconnect() { key = null; clearTimeout(timer); try { localStorage.removeItem(STORE); } catch (e) { /* nothing kept */ } show({ state: 'idle' }); },
+    async disconnect() {
+      const { id } = thisDevice();
+      try { if (running) await running; await editDevices(list => delete list[id]); } catch (e) { /* offline: it stays in the list until someone removes it */ }
+      forget();
+    },
     link: () => `${SITE}#/connect/${key}`,
   };
 })();
